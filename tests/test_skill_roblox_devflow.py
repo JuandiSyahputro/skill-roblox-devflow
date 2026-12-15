@@ -8,7 +8,7 @@ import unittest
 from installer import setup as tool
 
 
-class DevFlow(unittest.TestCase):
+class SkillRobloxDevFlow(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -17,7 +17,7 @@ class DevFlow(unittest.TestCase):
     def test_install_repair_and_local_changes(self):
         self.assertGreater(tool.install(self.root), 0)
         self.assertEqual(tool.install(self.root), 0)
-        skill = self.root / ".agents/skills/roblox-devflow"
+        skill = self.root / ".agents/skills/skill-roblox-devflow"
         for name, checksum in json.loads((skill / "manifest.json").read_bytes())["sha256"].items():
             self.assertEqual(tool.sha((skill / name).read_bytes()), checksum)
         (skill / "SKILL.md").unlink()
@@ -37,7 +37,7 @@ class DevFlow(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.sync(self.root,101,202,snap,"empty")
         tool.sync(self.root,101,202,{**snap,"version":"1.0.1"},key)
-        self.assertEqual(json.loads((self.root / ".devflow/history" / (key+".json")).read_bytes()), snap)
+        self.assertEqual(json.loads((self.root / ".skill-roblox-devflow/history" / (key+".json")).read_bytes()), snap)
 
     def test_local_resume_and_confirmed_move(self):
         source = tool.local_workspace(self.root)
@@ -66,9 +66,35 @@ class DevFlow(unittest.TestCase):
         for bad in ("../local", "", "0"*32):
             with self.assertRaises(ValueError):
                 tool.local_workspace(self.root, bad)
-        (source / ".devflow/local.json").write_text("{}")
+        (source / ".skill-roblox-devflow/local.json").write_text("{}")
         with self.assertRaises(ValueError):
             tool.migrate(self.root, source.name, 101, 202, None)
+
+    def test_v1_workspace_upgrade(self):
+        source, target = self.root / "original", self.root / "new"
+        paths = [".agents/skills/roblox-devflow/SKILL.md", ".cursor/rules/devflow.mdc",
+                 ".devflow/device.json", "AGENTS.md"]
+        for name in paths:
+            path = source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"v1")
+        index = source / ".devflow/managed.json"
+        index.write_bytes(tool.encode({name: tool.sha(b"v1") for name in paths}))
+        (source / ".devflow/context.json").write_bytes(b"snapshot")
+        token = tool.upgrade_workspace(source, target).split()[-1]
+        self.assertFalse(target.exists())
+        with self.assertRaises(ValueError):
+            tool.upgrade_workspace(source, target, "wrong")
+        (source / "AGENTS.md").write_bytes(b"custom")
+        with self.assertRaises(ValueError):
+            tool.upgrade_workspace(source, target, token)
+        (source / "AGENTS.md").write_bytes(b"v1")
+        tool.upgrade_workspace(source, target, token)
+        self.assertEqual((target / ".skill-roblox-devflow/context.json").read_bytes(), b"snapshot")
+        self.assertTrue(index.exists())
+        self.assertEqual(tool.install(target, True), 0)
+        with self.assertRaises(ValueError):
+            tool.upgrade_workspace(source, target, token)
 
     def test_input_validation(self):
         for uid in (0, -1, 2**53, True, "1"):

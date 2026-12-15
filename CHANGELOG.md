@@ -1,26 +1,51 @@
-# Changelog
+<h1 align="center">What's new in Skill Roblox DevFlow</h1>
+
+<p align="center">
+  <a href="https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JuandiSyahputro/skill-roblox-devflow?color=087f75"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">Overview</a> ·
+  <a href="INSTALL.md#maintenance">How to update</a> ·
+  <a href="https://github.com/JuandiSyahputro/skill-roblox-devflow/releases">All downloads</a>
+</p>
+
+These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
+
+## 2.0.0 — Skill Roblox DevFlow
+
+The repository and agent skill now use `skill-roblox-devflow`. The Studio plugin, default workspace folder and shared configuration use `SkillRobloxDevFlow`. The command `Load skill-roblox-devflow` selects the new skill.
+
+**Breaking change:** [Upgrade from v1](INSTALL.md#upgrade-from-v1) to move a managed installation, copy individual project workspaces, and review each Studio folder rename. Existing game versions and historical release assets retain their original values.
 
 ## 1.3.0 — Keyboard setup and copyable prompts
 
-- Navigate setup with Up, Down and Enter, with visible focus and automatic scrolling.
-- Select complete agent prompts for native clipboard copying, including cloud IDs where applicable.
+Use **↑ / ↓** to move through the wizard and **Enter** to choose. The highlighted action scrolls into view. Moving past the last action takes you back to the first.
+
+Choose **Select prompt**, then press **⌘C** on macOS or **Ctrl+C** on Windows. Prompts for a cloud place include its IDs so you can paste them straight into your agent.
+
+[Download v1.3.0](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/tag/v1.3.0)
 
 ## 1.2.1 — Edit mode startup
 
-- Open the wizard without waiting for the game to load in Edit mode.
-- Refresh on delayed identity changes, respect dismissal and report setup status in Output.
+- Fixed a startup issue that left the wizard hidden in Edit mode.
+- The wizard refreshes when Studio supplies the place IDs. If you dismiss it, it stays closed. Check **Output** for setup status.
+
+[Download v1.2.1](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/tag/v1.2.1)
 
 ## 1.2.0 — Local onboarding preview
 
-- Offer four onboarding choices for new, unpublished places.
-- Create and resume unique local workspaces without cloud IDs.
-- Preview and confirm workspace migration after cloud registration, preserving notes and refusing existing destinations.
+- Start with an unpublished Baseplate. Choose cloud setup, local development, an existing experience, or cancel.
+- Create and reopen a separate workspace for each local project.
+- Preview a [workspace move](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) after cloud registration. Skill Roblox DevFlow asks for confirmation, keeps your notes, and stops if the destination already exists.
 
 ## 1.1.0 — Universal bootstrap preview
 
-- Install a user-level skill independently from per-place onboarding.
-- Generate the Studio XML plugin locally with Python and no build tool dependency.
-- Add agent detection, reviewed GitHub release downloads, verification, repair, updates and managed removal.
+- Install the skill once per computer, then set up each place separately.
+- Generate the Studio plugin with Python, without installing Rojo.
+- Detect the agent, download a release, verify files, repair missing files, update, or uninstall.
+
+[Download v1.1.0](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/tag/v1.1.0)
 
 ## 1.0.0 — Preview
 

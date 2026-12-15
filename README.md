@@ -1,72 +1,175 @@
-# Roblox DevFlow Skill
+<h1 align="center">Skill Roblox DevFlow</h1>
 
-A Studio setup wizard and portable AI agent skill for Team Create. Configure a place once, onboard each developer separately, then use the same draft review, changelog and semantic version workflow across projects. No Git repository is needed for the game.
+<p align="center">
+  Set up your first Roblox place, review script changes, and keep a history of what your team shipped.
+</p>
 
-**v1.3.0 · Preview** — Built for Studio Edit mode. Native submissions require a supported desktop and explicit approval. No automatic publishing. The plugin does not run a background agent.
+<p align="center">
+  <a href="https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JuandiSyahputro/skill-roblox-devflow?color=087f75"></a>
+  <a href="https://github.com/JuandiSyahputro/skill-roblox-devflow/actions/workflows/check.yml"><img alt="Skill Roblox DevFlow tests on main" src="https://img.shields.io/github/actions/workflow/status/JuandiSyahputro/skill-roblox-devflow/check.yml?branch=main&amp;label=tests"></a>
+  <a href="https://www.python.org/downloads/"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/JuandiSyahputro/skill-roblox-devflow"></a>
+</p>
 
-## Install with one prompt
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="INSTALL.md">Installation guide</a> ·
+  <a href="#your-first-project">Your first project</a> ·
+  <a href="#example-prompts">Example prompts</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="CHANGELOG.md">What's new</a>
+</p>
 
-Paste this prompt into an agent with web, file and command access:
+Skill Roblox DevFlow pairs a **Roblox Studio plugin** with a **skill for your AI coding agent**. The plugin shows a setup wizard inside Studio. The skill tells your agent how to check which place you're editing, explain changes, and prepare version notes.
+
+You can start with an unpublished Baseplate. **You don't need Git for your game.** Skill Roblox DevFlow is in preview and never publishes your game automatically.
+
+**Upgrading from Roblox DevFlow v1?** [Preview the v2 migration](INSTALL.md#upgrade-from-v1) before installing. The skill ID is now `skill-roblox-devflow`.
+
+## Quick start
+
+### 1. Check what you need
+
+- [Roblox Studio](https://create.roblox.com/) on macOS or Windows.
+- [Python 3.9 or newer](https://www.python.org/downloads/) to run the installer.
+- An AI coding agent that can access the web, write local files, and run commands. The installer recognizes OpenCode, Claude Code, Codex, Cursor, and Gemini CLI.
+
+### 2. Install once per computer
+
+Copy this into **your AI agent's chat**:
 
 ```text
-Please install this skill: https://github.com/JuandiSyahputro/roblox-devflow-skill
-Follow INSTALL.md, verify the installation, and report any manual steps.
+Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
+Follow INSTALL.md, verify the skill and Studio plugin, and tell me if I need
+to grant permissions or finish any steps. Don't change a game yet.
 ```
 
-**For agents:** [INSTALL.md](INSTALL.md) is the installation entry point. Use the complete package, not just the Markdown file. No project IDs, Studio session or Rojo installation are needed for machine setup. Python 3.9+ is required. OpenCode, Codex, Gemini and Cursor use the shared user skill folder; Claude Code has its own. Detection and filesystem permissions vary by client.
+Your agent should report where it installed the skill and plugin. If it couldn't find Studio's **Plugins Folder**, [follow these steps](#troubleshooting) before continuing.
 
-Alternatively run `python3 bootstrap/install.py install` then `python3 bootstrap/install.py verify` from a reviewed checkout. The bootstrap generates `RobloxDevFlow.rbxmx` in an existing Studio Plugins folder. Do not install the binary `.rbxm` alongside it.
-
-## Get started
-
-With the DevFlow window focused, use **↑ / ↓** to move between actions and **Enter** to choose. Activate **Select prompt**, then press **⌘C** on macOS or **Ctrl+C** on Windows to copy the full prompt into your agent.
-
-1. Complete the machine installation above. For manual setup instead, extract the release ZIP or [build the plugin](#build-from-source) and copy only `dist/RobloxDevFlow.rbxm` to Studio's **Plugins Folder**.
-2. Restart Studio when ready. On a new Baseplate, choose **Create a cloud experience**, **Continue developing locally**, **Open an existing experience** or **Cancel**. Local mode: save your place to disk and ask your agent to start a local workspace. Keep the printed path. [Resume or migrate later](skills/roblox-devflow/references/device.md#local-onboarding).
-3. For cloud places, confirm the experience **and** place IDs in the DevFlow wizard. Pick Single, Alpha, Beta or Production, then confirm setup. Cancel makes no project changes. Already configured? Only follow the device instructions. Each place is independent.
-4. Ask your agent with Studio MCP to load the installed `roblox-devflow` skill, or open the extracted package for manual setup. Paste the prompt below. Open the printed project workspace for future sessions.
+<details>
+<summary>Bahasa Indonesia — salin perintah instalasi</summary>
 
 ```text
-Initialize Roblox DevFlow. Load the roblox-devflow skill and its references.
-List available Studio targets and ask which experience and place I want.
-Verify the two IDs in Edit mode, guide me through setup if needed, then
-configure only this device. Run doctor, install, check, import a live snapshot
-and verify it. Report the workspace path, permissions and untested capabilities.
-Do not commit, version, save or publish during onboarding.
+Tolong instal Skill Roblox DevFlow dari https://github.com/JuandiSyahputro/skill-roblox-devflow
+Ikuti INSTALL.md, verifikasi skill dan plugin Studio, lalu beri tahu saya jika
+ada izin atau langkah yang perlu saya selesaikan. Jangan ubah game dulu.
 ```
 
-Bahasa Indonesia: **“Siapkan DevFlow. Baca skills/roblox-devflow/SKILL.md. Tanyakan experience dan place yang dipilih, lalu siapkan perangkat ini dan verifikasi konteks. Jangan commit, simpan, atau publish.”**
+</details>
 
-## What runs where
+<details>
+<summary>Prefer to install manually?</summary>
 
-| Component | Responsibility |
+Download the **skill-roblox-devflow-…zip** asset from the [latest release](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest), extract it, and open a terminal in the folder containing `INSTALL.md`.
+
+**macOS**
+
+```sh
+python3 bootstrap/install.py install
+python3 bootstrap/install.py verify
+```
+
+**Windows PowerShell**
+
+```powershell
+py -3 bootstrap/install.py install
+py -3 bootstrap/install.py verify
+```
+
+The installer creates `SkillRobloxDevFlow.rbxmx` when it finds your Studio Plugins folder. The standalone `SkillRobloxDevFlow.rbxm` download is for plugin-only installation. Use just one copy.
+
+See [INSTALL.md](INSTALL.md) for agent selection, custom folders, updates, repair, and removal.
+
+</details>
+
+### 3. Connect your agent to Studio
+
+Save any open work, restart Studio, and open a **Baseplate** or an existing place. Stay in **Edit mode** (stop any playtest). The **Skill Roblox DevFlow / Setup** window should appear. You can also open it from **Plugins → Skill Roblox DevFlow**.
+
+For your agent to see and work with the open place, connect it using [Studio MCP](https://create.roblox.com/docs/studio/mcp). MCP is the connection between your agent and Studio. Check it by asking:
+
+```text
+List the Roblox Studio places you can see in Edit mode. Don't change anything.
+```
+
+**You're connected when your agent lists the place you opened.** A new Baseplate may appear as `Place1` with both IDs set to `0`. That's normal for a local place.
+
+## Your first project
+
+Choose the row that matches what you see in Studio:
+
+| Your starting point | What to do in the wizard |
 | --- | --- |
-| [Studio plugin](studio-plugin/src) | Detects an unconfigured place, requests confirmation and generates `ServerStorage.DevFlow`. Tracks local acknowledgment per account and place. |
-| [Agent skill](skills/roblox-devflow/SKILL.md) | Selects between MCP sessions, generates messages from actual changes, requests approval and verifies shared edits. |
-| [Device installer](installer/setup.py) | Creates isolated project folders, installs guidance, checks managed files and generates reviewed Studio commands. |
-| [Native helpers](automation) | Fill a verified English commit dialog when the approved operation cannot be completed directly via MCP. |
+| **New Baseplate** | Choose **Continue developing locally**. Save the place to a file, then send the wizard's prompt to your agent. Keep the workspace path it gives you. |
+| **Ready to put a local game on Roblox** | Choose **Create a cloud experience**. Follow Studio's publish steps yourself, then select **Check cloud IDs**. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
+| **Existing cloud place** | Check the experience and place IDs, then choose **Use this place**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
+| **Joining a team that already uses Skill Roblox DevFlow** | On **Device Setup**, send the displayed prompt to your agent. After the agent verifies your workspace, choose **I finished local setup**. |
 
-The wizard only configures the current Studio window. Use the agent to compare multiple sessions. Studio cannot grant desktop permissions or run the installer on its own. Agents must load the skill and have the required tools. Without them, use the manual workflow.
+> [!TIP]
+> With the wizard focused, use **↑ / ↓** to move and **Enter** to choose. To copy instructions, choose **Select prompt**, press **⌘C** on Mac or **Ctrl+C** on Windows, then paste into your agent's chat.
 
-## Example session
+The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
 
-> Inspect the pending drafts. Don't modify anything.
+<details>
+<summary>Which environment should I choose?</summary>
 
-> Add a countdown to the lobby and show me the tested diff before committing.
+Use **SINGLE** for one development place. If your team has separate places for development, testing, and live players, follow its **ALPHA**, **BETA**, and **PRODUCTION** assignments. Each place has its own setup and history.
 
-The agent proposes a message and version. Choose **AutoCommit**, **Keep Draft** or **Review Changes**. Once the approved source is shared and the drafts are cleared, the agent records a version, verifies its author and links, and saves with notes if the environment permits it. Studio's numeric place version is separate from the project's `major.minor.patch`.
+On new development profiles, assisted commits require approval and verified changes can be saved automatically with notes. **PRODUCTION** uses manual commits and saves. [Compare environment settings](docs/configuration.md).
 
-## Build from source
+</details>
 
-Use [Rojo 7](https://rojo.space/) and Python 3.9+. Install the [Luau CLI](https://github.com/luau-lang/luau/releases) on PATH for Luau tests.
+## Example prompts
+
+Start with a question that won't change your game:
+
+```text
+Which place am I editing? Summarize the project and suggest one next step.
+Don't change anything.
+```
+
+Try a small change:
+
+```text
+Add a countdown to the lobby. Show me what changed and how you tested it.
+Wait for my approval before committing.
+```
+
+If you use **Team Create drafts**, your agent can suggest a commit message and version. **Review Changes** shows the differences, **Keep Draft** leaves the work uncommitted, and **AutoCommit** approves sharing the reviewed drafts when enabled. After verifying the shared changes, Skill Roblox DevFlow records the version and saves with notes if your settings allow it.
+
+## Troubleshooting
+
+| Problem | Try this |
+| --- | --- |
+| No Skill Roblox DevFlow button in Studio | Open Studio's **Plugins Folder**. Give that folder's path to your agent and ask it to rerun installation with `--plugins`. Restart Studio when ready. |
+| My agent can't find the skill | Start a fresh agent session or ask it to read `SKILL.md` from the installation folder it reported. |
+| My agent can't see my place | Stop the playtest, check the [Studio MCP connection](https://create.roblox.com/docs/studio/mcp), and ask the agent to list open places again. |
+| I see `0` for both IDs | Choose **Continue developing locally**. Cloud setup becomes available after you register the experience on Roblox. |
+| The commit dialog needs manual input | Use the reviewed message to finish the pending commit once. Ask the agent to verify it before continuing. See [desktop permissions](skills/skill-roblox-devflow/references/device.md). |
+
+Still stuck? [Open an issue](https://github.com/JuandiSyahputro/skill-roblox-devflow/issues/new/choose) with your OS, agent, and the last step that worked. Remove private project details first.
+
+## Guides and contributing
+
+- [Install, update, or uninstall](INSTALL.md) · [Project settings and migration](docs/configuration.md)
+- [Draft review and versioning](skills/skill-roblox-devflow/references/workflow.md) · [Studio validation checklist](docs/validation.md)
+- [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+- [Skill entry point](SKILL.md) · [Repository instructions for agents](AGENTS.md)
+
+<details>
+<summary>Build from source</summary>
+
+Use Python 3.9+, [Rojo 7](https://rojo.space/), and the [Luau CLI](https://github.com/luau-lang/luau/releases) on your `PATH`. From the repository root, run:
 
 ```sh
 python3 -m unittest discover -s tests -v
 python3 installer/package.py
 ```
 
-Windows: substitute `py -3` for `python3`. The packager runs `rojo build`, checks helper hashes and creates `dist/RobloxDevFlow.rbxm` and `dist/roblox-devflow-skill-1.3.0.zip`. Upload the ZIP and `.sha256` as assets on the `v1.3.0` GitHub release; generated binaries and local project data are excluded from source control.
+On Windows, replace `python3` with `py -3`. The packager checks helper hashes and writes the plugin, versioned ZIP, and SHA-256 checksum to `dist/`.
 
-See [configuration and migration](docs/configuration.md), [device setup](skills/roblox-devflow/references/device.md), [versioning procedure](skills/roblox-devflow/references/workflow.md) and [validation checklist](docs/validation.md).
+Source: [Studio plugin](studio-plugin/src) · [Agent skill](skills/skill-roblox-devflow/SKILL.md) · [Device installer](installer/setup.py) · [Native helpers](automation)
 
-MIT licensed. Independent project; not affiliated with Roblox.
+</details>
+
+[MIT license](LICENSE) · Independent project, not affiliated with Roblox.

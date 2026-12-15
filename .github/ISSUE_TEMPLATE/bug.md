@@ -1,9 +1,9 @@
 ---
 name: Bug report
-about: Report a reproducible DevFlow issue
+about: Report a reproducible Skill Roblox DevFlow issue
 ---
 
-**OS, agent, Studio version, DevFlow version:**
+**OS, agent, Studio version, Skill Roblox DevFlow version:**
 
 **Steps to reproduce in a disposable project:**
 

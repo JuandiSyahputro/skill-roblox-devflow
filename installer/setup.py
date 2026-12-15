@@ -1,4 +1,4 @@
-"""DevFlow device installer and Studio MCP command generator (no network access)."""
+"""Skill Roblox DevFlow device installer and Studio MCP command generator (no network access)."""
 import argparse
 import hashlib
 import json
@@ -12,9 +12,9 @@ import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = "skills/roblox-devflow/"
+SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "1.3.0"
+VERSION = "2.0.0"
 
 
 def default_home():
@@ -27,7 +27,7 @@ def default_home():
                 raise ValueError("Supply --home for this machine")
     else:
         docs = Path.home() / "Documents"
-    return docs / "Roblox" / "DevFlow"
+    return docs / "Roblox" / "SkillRobloxDevFlow"
 
 
 def sha(data):
@@ -87,29 +87,31 @@ def files():
     yield "automation/macos/Commit.applescript"
     yield "automation/windows/Commit.ps1"
     yield "automation/windows/Test-Commit.ps1"
-    yield "skills/roblox-devflow/SKILL.md"
-    yield "skills/roblox-devflow/references/workflow.md"
-    yield "skills/roblox-devflow/references/device.md"
-    yield "skills/roblox-devflow/manifest.json"
+    yield "skills/skill-roblox-devflow/SKILL.md"
+    yield "skills/skill-roblox-devflow/references/workflow.md"
+    yield "skills/skill-roblox-devflow/references/device.md"
+    yield "skills/skill-roblox-devflow/manifest.json"
 
 
 def install(root, verify=False):
-    index = root / ".devflow/managed.json"
+    if check_path(root / ".devflow").exists():
+        raise ValueError("Legacy workspace detected. Use migrate-v1 to a separate home.")
+    index = root / ".skill-roblox-devflow/managed.json"
     previous = read(index)
     hashes = {} if previous is None else json.loads(previous)
     payload = {}
-    dest = ".agents/skills/roblox-devflow/"
+    dest = ".agents/skills/skill-roblox-devflow/"
     for name in files():
         local = name.removeprefix(SKILL)
         payload[dest + local] = (ROOT / (name if (ROOT / SKILL / "SKILL.md").is_file() else local)).read_bytes()
     # One authoritative skill. Thin entry points support agents without native discovery.
-    pointer = ("For this Roblox workspace use the roblox-devflow skill. If unavailable, read "
-               ".agents/skills/roblox-devflow/SKILL.md and its references. Verify live Studio "
+    pointer = ("For this Roblox workspace use the skill-roblox-devflow skill. If unavailable, read "
+               ".agents/skills/skill-roblox-devflow/SKILL.md and its references. Verify live Studio "
                "IDs before work. Never auto-publish or commit without explicit approval.\n")
-    for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/devflow.mdc"):
+    for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/skill-roblox-devflow.mdc"):
         prefix = "---\nalwaysApply: true\n---\n" if name.endswith(".mdc") else ""
         payload[name] = (prefix + pointer).encode()
-    payload[".devflow/device.json"] = encode(diagnose())
+    payload[".skill-roblox-devflow/device.json"] = encode(diagnose())
     pending = []
     for name, content in payload.items():
         path = root / name
@@ -125,7 +127,7 @@ def install(root, verify=False):
         raise ValueError(f"{len(pending)} managed files need installation or repair")
     for path, content, old in pending:
         if old is not None:
-            backup = root / ".devflow/backups" / sha(old) / path.relative_to(root)
+            backup = root / ".skill-roblox-devflow/backups" / sha(old) / path.relative_to(root)
             if read(backup) is None:
                 write(backup, old, None)
         write(path, content, old)
@@ -145,7 +147,7 @@ def sync(root, universe, place, data, base):
     if data["environment"] not in PROFILES or not isinstance(data["memory"], dict):
         raise ValueError("Invalid profile or memory")
     semver(data["version"])
-    path = root / ".devflow/context.json"
+    path = root / ".skill-roblox-devflow/context.json"
     old = read(path)
     if (sha(old) if old is not None else "empty") != base:
         raise ValueError("Snapshot changed; reconcile before syncing")
@@ -158,7 +160,7 @@ def sync(root, universe, place, data, base):
     new = encode(data)
     if old != new:
         if old:
-            history = root / ".devflow/history" / (sha(old) + ".json")
+            history = root / ".skill-roblox-devflow/history" / (sha(old) + ".json")
             if read(history) is None:
                 write(history, old, None)
         write(path, new, old)
@@ -176,7 +178,7 @@ local Project = (function()
 end)()
 local storage = game:GetService("ServerStorage")
 local http = game:GetService("HttpService")
-local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run DevFlow setup first")
+local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Skill Roblox DevFlow setup first")
 """
     if release is None:
         return header + "return http:JSONEncode(Project.snapshot(root))"
@@ -213,13 +215,13 @@ def local_workspace(home, local_id=None):
         root = check_path(home / "local" / local_id)
         root.mkdir(parents=True, exist_ok=False)
         install(root)
-        write(root / ".devflow/local.json", encode({"localId": local_id}), None)
-        write(root / "HANDOVER.md", b"# Local DevFlow notes\n", None)
+        write(root / ".skill-roblox-devflow/local.json", encode({"localId": local_id}), None)
+        write(root / "HANDOVER.md", b"# Local Skill Roblox DevFlow notes\n", None)
     else:
         if not re.fullmatch("[0-9a-f]{32}", local_id):
             raise ValueError("Invalid local workspace ID")
         root = check_path(home / "local" / local_id)
-        if read(root / ".devflow/local.json") != encode({"localId": local_id}):
+        if read(root / ".skill-roblox-devflow/local.json") != encode({"localId": local_id}):
             raise ValueError("Local workspace missing, moved or mismatched")
     install(root, True)
     return root
@@ -231,7 +233,7 @@ def migrate(home, local_id, universe, place, confirmation):
         raise ValueError("Specify the original --local-id")
     source = local_workspace(home, local_id)
     target = check_path(home / "projects" / str(universe) / "places" / str(place))
-    if target.exists() or read(source / ".devflow/context.json") is not None:
+    if target.exists() or read(source / ".skill-roblox-devflow/context.json") is not None:
         raise ValueError("Workspace conflict: reconcile manually")
     token = f"{local_id}:{universe}:{place}"
     if confirmation is None:
@@ -239,30 +241,96 @@ def migrate(home, local_id, universe, place, confirmation):
     if confirmation != token:
         raise ValueError("Confirmation does not match source and destination")
     target.parent.mkdir(parents=True, exist_ok=True)
-    lock = source / ".devflow.lock"
+    lock = source / ".skill-roblox-devflow.lock"
     lock.open("x").close()
     try:
         # Move the complete tree on the same filesystem, never merge or delete on failure.
         if target.exists():
             raise ValueError("Destination already exists")
         source.rename(target)
-        lock = target / ".devflow.lock"
+        lock = target / ".skill-roblox-devflow.lock"
     finally:
         lock.unlink()
     return f"Migrated {local_id} to {target}. Reopen this folder and run check."
 
 
+def upgrade_workspace(source, target, confirmation=None):
+    """Copy one verified v1 workspace. Keep the source intact for rollback."""
+    source, target = check_path(source), check_path(target)
+    if target.exists() or source in target.parents:
+        raise ValueError("Choose a separate, unused destination")
+    index = source / ".devflow/managed.json"
+    raw = read(index)
+    if not raw or (source / ".devflow.lock").exists():
+        raise ValueError("Missing v1 workspace receipt or active workspace lock")
+    old = json.loads(raw)
+    moves = {".devflow": ".skill-roblox-devflow",
+             ".agents/skills/roblox-devflow": ".agents/skills/skill-roblox-devflow",
+             ".cursor/rules/devflow.mdc": ".cursor/rules/skill-roblox-devflow.mdc"}
+    for name in moves.values():
+        if check_path(source / name).exists():
+            raise ValueError("Mixed workspace versions; reconcile manually")
+    for path in source.rglob("*"):
+        check_path(path)
+    for name, digest in old.items():
+        path = Path(os.path.abspath(source / name))
+        if source not in path.parents or not path.is_file() or sha(read(path)) != digest:
+            raise ValueError(f"Review modified or invalid v1 file: {name}")
+    token = sha(encode([str(source), str(target), sha(raw)]))
+    if confirmation is None:
+        return f"Preview: copy {source} -> {target}; retain original. After approval use --confirm {token}"
+    if confirmation != token:
+        raise ValueError("Wrong migration confirmation")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        stage = Path(temp) / "workspace"
+        shutil.copytree(source, stage, symlinks=True)
+        for path in stage.rglob("*"):
+            check_path(path)
+        if (stage / ".devflow.lock").exists() or read(stage / ".devflow/managed.json") != raw:
+            raise ValueError("Source changed during migration")
+        for before, after in moves.items():
+            (stage / before).rename(stage / after)
+        updated = {}
+        for name, digest in old.items():
+            for before, after in moves.items():
+                if name == before or name.startswith(before + "/"):
+                    name = after + name[len(before):]
+                    break
+            updated[name] = digest
+        write(stage / ".skill-roblox-devflow/managed.json", encode(updated), raw)
+        install(stage)
+        install(stage, True)
+        if target.exists():
+            raise ValueError("Destination already exists")
+        stage.rename(target)
+    return f"Verified workspace: {target}. Original retained at {source}."
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "install", "check", "snapshot", "sync", "record"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record"])
+    parser.add_argument("--from-home", type=Path, help="Previous v1 storage root for migrate-v1")
     parser.add_argument("--local-id", help="Resume or migrate an existing local workspace")
     parser.add_argument("--confirm", help="Exact migration preview token after approval")
     parser.add_argument("--universe", type=int)
     parser.add_argument("--place", type=int)
-    parser.add_argument("--home", type=Path, help="DevFlow storage root")
+    parser.add_argument("--home", type=Path, help="Skill Roblox DevFlow storage root")
     parser.add_argument("--input", type=Path, help="Read JSON from this file instead of stdin")
     parser.add_argument("--base", help="Snapshot hash from check, or empty")
     args = parser.parse_args()
+    if args.command == "migrate-v1":
+        if args.local_id is not None:
+            if not re.fullmatch("[0-9a-f]{32}", args.local_id) or args.universe is not None or args.place is not None:
+                parser.error("Supply a local ID or a cloud ID pair, not both")
+            relative = Path("local") / args.local_id
+        else:
+            check_ids(args.universe, args.place)
+            relative = Path("projects") / str(args.universe) / "places" / str(args.place)
+        source = Path(os.path.abspath(args.from_home or default_home().with_name("DevFlow"))) / relative
+        target = Path(os.path.abspath(args.home or default_home())) / relative
+        print(upgrade_workspace(source, target, args.confirm))
+        return
     if args.confirm is not None and args.command != "migrate":
         parser.error("--confirm is only valid for migrate")
     if args.local_id is not None and args.command not in ("local", "migrate"):
@@ -290,13 +358,15 @@ def main():
         return
     home = Path(os.path.abspath(args.home or default_home()))
     root = check_path(home / "projects" / str(args.universe) / "places" / str(args.place))
+    if not args.home and not root.exists() and (home.with_name("DevFlow") / root.relative_to(home)).exists():
+        raise ValueError("Existing v1 workspace. Preview migrate-v1 before setup.")
     if args.command == "check":
         install(root, True)
-        current = read(root / ".devflow/context.json")
+        current = read(root / ".skill-roblox-devflow/context.json")
         print(root, "snapshot:", sha(current) if current else "empty")
         return
     root.mkdir(parents=True, exist_ok=True)
-    lock = root / ".devflow.lock"
+    lock = root / ".skill-roblox-devflow.lock"
     lock.open("x").close()
     try:
         if args.command == "install":
@@ -311,4 +381,4 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        sys.exit(f"DevFlow stopped: {exc}")
+        sys.exit(f"Skill Roblox DevFlow stopped: {exc}")

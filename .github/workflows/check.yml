@@ -1,4 +1,4 @@
-name: Check DevFlow
+name: Check Skill Roblox DevFlow
 on: [push, pull_request]
 permissions:
   contents: read

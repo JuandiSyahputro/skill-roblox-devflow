@@ -117,7 +117,7 @@ if ($Mode -eq 'check') {
     return
 }
 if ($studio.Id -ne $StudioProcessId) { throw 'Studio PID changed.' }
-$gate = [Threading.Mutex]::new($false, "Local\RobloxDevFlowCommit-$StudioProcessId")
+$gate = [Threading.Mutex]::new($false, "Local\SkillRobloxDevFlowCommit-$StudioProcessId")
 try {
     if (!$gate.WaitOne(0)) { throw 'A submission is already in progress.' }
     try { Invoke-ApprovedCommit $DialogId $Message }

@@ -16,15 +16,15 @@ def build():
     for name, expected in manifest["sha256"].items():
         if sha((ROOT / name).read_bytes()) != expected:
             raise ValueError(f"Review helper checksum: {name}")
-    model = "dist/RobloxDevFlow.rbxm"
+    model = "dist/SkillRobloxDevFlow.rbxm"
     subprocess.run(["rojo", "build", "-o", model], cwd=ROOT, check=True)
-    archive = out / f"roblox-devflow-skill-{VERSION}.zip"
+    archive = out / f"skill-roblox-devflow-{VERSION}.zip"
     with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
-        for name in [*files(), model, "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md",
+        for name in [*files(), model, "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md",
                      "SKILL.md", "INSTALL.md", "AGENTS.md", "bootstrap/install.py", "bootstrap/fetch.py",
                      "docs/configuration.md", "docs/validation.md", "examples/release.json",
                      "studio-plugin/src/init.server.luau", "default.project.json", "installer/package.py",
-                     "tests/test_devflow.py", "tests/project.luau", "tests/startup.luau", "tests/test_bootstrap.py"]:
+                     "tests/test_skill_roblox_devflow.py", "tests/project.luau", "tests/startup.luau", "tests/test_bootstrap.py"]:
             bundle.write(ROOT / name, name)
     with ZipFile(archive) as bundle:
         if bundle.testzip():

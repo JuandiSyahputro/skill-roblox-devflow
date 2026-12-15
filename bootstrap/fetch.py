@@ -13,7 +13,7 @@ LIMIT = 16 * 1024 * 1024
 
 
 def download(url):
-    request = Request(url, headers={"User-Agent": "roblox-devflow-bootstrap"})
+    request = Request(url, headers={"User-Agent": "skill-roblox-devflow-bootstrap"})
     with urlopen(request, timeout=30) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("Expected HTTPS")
@@ -32,7 +32,7 @@ def fetch(repo, destination, expected=None):
     tag = release["tag_name"]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Expected a stable vX.Y.Z release")
-    name = f"roblox-devflow-skill-{tag[1:]}.zip"
+    name = f"skill-roblox-devflow-{tag[1:]}.zip"
     assets = [a for a in release["assets"] if a["name"] == name]
     if len(assets) != 1:
         raise ValueError("Missing or ambiguous release ZIP")

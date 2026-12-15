@@ -19,10 +19,41 @@ class Bootstrap(unittest.TestCase):
         self.home = Path(tmp.name).resolve()
         self.plugins = self.home / "Studio Plugins"
         self.plugins.mkdir()
-        self.folder = self.home / ".agents/skills/roblox-devflow"
+        self.folder = self.home / ".agents/skills/skill-roblox-devflow"
 
     def run_action(self, command, **kwargs):
         return install.manage(self.home, command, "opencode", self.plugins, **kwargs)
+
+    def test_rebrand_requires_consent_and_preserves_unmanaged_files(self):
+        folder = self.folder.with_name("roblox-devflow")
+        plugin = self.plugins / "RobloxDevFlow.rbxmx"
+        receipt = self.home / ".roblox-devflow/installation.json"
+        receipt.parent.mkdir()
+        files = {}
+        for path in [plugin, *(folder / key for key in install.payload())]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"previous")
+            files[str(path)] = install.device.sha(b"previous")
+        receipt.write_bytes(install.device.encode(dict(version="1.3.0", roots=[".agents"],
+                                                      plugins=str(self.plugins), files=files)))
+        personal = folder / "notes.txt"
+        personal.write_text("retain")
+        self.run_action("migrate-v1", dry_run=True)
+        self.assertFalse(self.folder.exists())
+        for command in ("install", "migrate-v1"):
+            with self.assertRaises(ValueError):
+                self.run_action(command)
+        plugin.write_bytes(b"edited")
+        with self.assertRaises(ValueError):
+            self.run_action("migrate-v1", confirm=True)
+        self.assertTrue(receipt.exists())
+        plugin.write_bytes(b"previous")
+        self.run_action("migrate-v1", confirm=True)
+        self.run_action("verify")
+        self.assertFalse(plugin.exists() or receipt.exists() or (folder / "SKILL.md").exists())
+        self.assertEqual(personal.read_text(), "retain")
+        backup = self.home / ".skill-roblox-devflow/backups" / files[str(plugin)]
+        self.assertEqual(backup.read_bytes(), b"previous")
 
     def test_user_lifecycle(self):
         self.run_action("install", dry_run=True)
@@ -51,7 +82,7 @@ class Bootstrap(unittest.TestCase):
 
     def test_upgrade_preserves_edits_and_refuses_downgrade(self):
         self.run_action("install")
-        receipt = self.home / ".roblox-devflow/installation.json"
+        receipt = self.home / ".skill-roblox-devflow/installation.json"
         state = json.loads(receipt.read_bytes())
         state["version"] = "1.0.0"
         receipt.write_bytes(install.device.encode(state))
@@ -69,7 +100,7 @@ class Bootstrap(unittest.TestCase):
             self.run_action("update")
 
     def test_other_plugin_and_unmanaged_files_are_preserved(self):
-        old = self.plugins / "RobloxDevFlow.rbxm"
+        old = self.plugins / "SkillRobloxDevFlow.rbxm"
         old.write_bytes(b"manual")
         with self.assertRaisesRegex(ValueError, "Another plugin"):
             self.run_action("install")
@@ -90,7 +121,7 @@ class Bootstrap(unittest.TestCase):
         with patch.object(install.device, "write", fail_plugin), self.assertRaises(PermissionError):
             self.run_action("install")
         self.assertFalse((self.folder / "SKILL.md").exists())
-        self.assertFalse((self.home / ".roblox-devflow/installation.json").exists())
+        self.assertFalse((self.home / ".skill-roblox-devflow/installation.json").exists())
 
     def test_detection_and_adapters(self):
         self.assertEqual(install.detect({"CLAUDECODE":"1"}), "claude")
@@ -100,7 +131,7 @@ class Bootstrap(unittest.TestCase):
         with patch.object(install, "plugin_dir", return_value=None):
             status = install.manage(self.home, "install", "claude")
         self.assertTrue(status["notices"])
-        self.assertTrue((self.home / ".claude/skills/roblox-devflow/SKILL.md").is_file())
+        self.assertTrue((self.home / ".claude/skills/skill-roblox-devflow/SKILL.md").is_file())
         self.run_action("install")
         self.assertTrue((self.folder / "SKILL.md").is_file())
         self.run_action("verify")
@@ -115,7 +146,7 @@ class Bootstrap(unittest.TestCase):
                              (install.ROOT / "studio-plugin/src" / file).read_text(encoding="utf-8"))
 
     def test_release_fetch_is_data_only(self):
-        repo = "https://github.com/example/roblox-devflow-skill"
+        repo = "https://github.com/example/skill-roblox-devflow"
         for bad, pin in ((False, None), (False, "0"*64), (True, None)):
             archive = io.BytesIO()
             with ZipFile(archive, "w") as bundle:
@@ -123,8 +154,8 @@ class Bootstrap(unittest.TestCase):
                 if bad:
                     bundle.writestr("../outside", "bad")
             body = archive.getvalue()
-            data = {"tag_name":"v1.1.0", "assets":[{
-                "name":"roblox-devflow-skill-1.1.0.zip", "digest":"sha256:" + install.device.sha(body)}]}
+            data = {"tag_name":"v2.0.0", "assets":[{
+                "name":"skill-roblox-devflow-2.0.0.zip", "digest":"sha256:" + install.device.sha(body)}]}
             target = self.home / ("bad" if bad or pin else "valid")
             with patch.object(fetch, "download", side_effect=[json.dumps(data), body]):
                 if bad or pin:

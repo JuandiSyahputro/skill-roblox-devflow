@@ -5,12 +5,12 @@ local Studio = game:GetService("StudioService")
 local Project = require(script.Project)
 if not RunService:IsEdit() then return end
 
-local toolbar = plugin:CreateToolbar("DevFlow")
-local toggle = toolbar:CreateButton("DevFlowSetup", "Open project and device setup", "", "DevFlow")
+local toolbar = plugin:CreateToolbar("Skill Roblox DevFlow")
+local toggle = toolbar:CreateButton("SkillRobloxDevFlowSetup", "Open project and device setup", "", "Skill Roblox DevFlow")
 toggle.ClickableWhenViewportHidden = true
-local widget = plugin:CreateDockWidgetPluginGuiAsync("DevFlowSetupV1",
+local widget = plugin:CreateDockWidgetPluginGuiAsync("SkillRobloxDevFlowSetupV2",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,true,420,480,310,300))
-widget.Title = "DevFlow  /  Setup"
+widget.Title = "Skill Roblox DevFlow  /  Setup"
 local panel = Instance.new("ScrollingFrame")
 panel.Size = UDim2.fromScale(1,1)
 panel.CanvasSize = UDim2.new()
@@ -141,19 +141,19 @@ local function page(heading)
     end
     order = 0
     panel.CanvasPosition = Vector2.zero
-    row("\nDEVFLOW   /   "..heading)
+    row("\nSKILL ROBLOX DEVFLOW   /   "..heading)
     row("↑ ↓  Navigate     Enter  Choose").TextSize = 13
     row(string.format("%s\nExperience %.0f   •   Place %.0f",game.Name,game.GameId,game.PlaceId))
 end
 
 local function close() widget.Enabled = false end
 local function key()
-    return string.format("DevFlowV1_%.0f_%.0f_%.0f",game.GameId,game.PlaceId,Studio:GetUserId())
+    return string.format("SkillRobloxDevFlowV2_%.0f_%.0f_%.0f",game.GameId,game.PlaceId,Studio:GetUserId())
 end
 local function device(root)
     page("DEVICE SETUP")
     row(root:GetAttribute("Environment").."   /   v"..root:GetAttribute("CurrentVersion"))
-    agentPrompt(string.format("Load roblox-devflow. Verify universe %.0f and place %.0f in Edit mode, then initialize this device using the existing configuration.",game.GameId,game.PlaceId))
+    agentPrompt(string.format("Load skill-roblox-devflow. Verify universe %.0f and place %.0f in Edit mode, then initialize this device using the existing configuration.",game.GameId,game.PlaceId))
     row("macOS: Python 3.9+, Accessibility and System Events.\nWindows: Python 3.9+ and Windows PowerShell 5.1.\nBoth: Studio MCP in Edit mode. Use manual commit if native controls are unavailable.")
     row("I finished local setup",function()
         plugin:SetSetting(key(),true)
@@ -171,9 +171,9 @@ local function review(environment, legacy)
     local uid,pid = game.GameId,game.PlaceId
     page("CONFIRM   /   "..environment)
     if legacy then
-        row("Adopt v"..legacy:GetAttribute("CurrentVersion")..". Keep previous history linked and intact. Retire the old writer before using DevFlow.")
+        row("Adopt v"..legacy:GetAttribute("CurrentVersion")..". Keep previous history linked and intact. Retire the old writer before using Skill Roblox DevFlow.")
     end
-    row("Create ServerStorage.DevFlow in this place. Setup does not save or publish. Commit approval is always required.")
+    row("Create ServerStorage.SkillRobloxDevFlow in this place. Setup does not save or publish. Commit approval is always required.")
     row(if environment == "PRODUCTION" then "Manual commits and saves only."
         elseif legacy then "Reuse existing automation flags, defaulting to manual."
         else "Assisted commits and automatic saves with notes enabled.")
@@ -181,7 +181,7 @@ local function review(environment, legacy)
         if not RunService:IsEdit() or game.GameId ~= uid or game.PlaceId ~= pid then
             return problem("Studio target changed. Reopen setup.")
         end
-        local recording = History:TryBeginRecording("DevFlowSetup","Configure DevFlow")
+        local recording = History:TryBeginRecording("SkillRobloxDevFlowSetup","Configure Skill Roblox DevFlow")
         if not recording then return problem("Studio is busy. Reopen setup later.") end
         local ok, result = pcall(function()
             local _,current = Project.inspect(Storage,uid,pid)
@@ -199,25 +199,46 @@ local function newExperience(refresh)
     row("This place is local. You can start work without publishing.")
     row("Create a cloud experience",function()
         page("CREATE ON ROBLOX")
-        row("Use File → Publish in Studio. Create a new game, choose its owner and keep access private. DevFlow will not publish for you.")
+        row("Use File → Publish in Studio. Create a new game, choose its owner and keep access private. Skill Roblox DevFlow will not publish for you.")
         row("After creation, check the new IDs. If you worked locally, use this prompt:")
-        agentPrompt("Load roblox-devflow. Verify the new cloud IDs and preview migration of my local workspace. Ask for confirmation before moving anything.")
+        agentPrompt("Load skill-roblox-devflow. Verify the new cloud IDs and preview migration of my local workspace. Ask for confirmation before moving anything.")
         row("Check cloud IDs",refresh,true)
         row("Cancel",close)
     end,true)
     row("Continue developing locally",function()
         page("LOCAL DEVELOPMENT")
         row("Save your place to a file. Keep the workspace path to resume later.")
-        agentPrompt("Load roblox-devflow. Start a local workspace for this unpublished place and show me its path. After cloud registration, ask before migrating it.")
+        agentPrompt("Load skill-roblox-devflow. Start a local workspace for this unpublished place and show me its path. After cloud registration, ask before migrating it.")
         row("Check cloud IDs",refresh)
         row("Close",close)
     end)
     row("Open an existing experience",function()
         page("OPEN EXISTING")
-        row("Save local work first. Open your chosen experience from Studio Home, then open DevFlow in that window.")
+        row("Save local work first. Open your chosen experience from Studio Home, then open Skill Roblox DevFlow in that window.")
         row("Close",close)
     end)
     row("Cancel",close)
+end
+
+local function reviewUpgrade(previous)
+    local uid, pid = game.GameId, game.PlaceId
+    local version = previous:GetAttribute("CurrentVersion")
+    local environment = previous:GetAttribute("Environment")
+    page("MIGRATE V1")
+    row(environment.."   /   v"..version)
+    row("Back up this place and check scripts for references to ServerStorage.DevFlow before continuing.")
+    row("Rename DevFlow to SkillRobloxDevFlow in ServerStorage. Keep the same folder, history, rules and settings. No save or publish.")
+    row("Cancel",close)
+    row("Confirm folder migration",function()
+        if not RunService:IsEdit() or game.GameId ~= uid or game.PlaceId ~= pid then
+            return problem("Target changed. Reopen setup.")
+        end
+        local recording = History:TryBeginRecording("SkillRobloxDevFlowUpgrade","Rename v1 configuration")
+        if not recording then return problem("Studio is busy. Reopen setup later.") end
+        local ok, result = pcall(Project.upgrade,Storage,uid,pid,previous,version,environment)
+        History:FinishRecording(recording,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+        if ok then device(result) else problem(result) end
+    end,true)
 end
 
 local function show(startup)
@@ -226,15 +247,16 @@ local function show(startup)
         widget.Enabled = true
         return newExperience(function() show(false) end)
     end
-    local ok, root, legacy = pcall(Project.inspect, Storage,game.GameId,game.PlaceId)
+    local ok, root, legacy, previous = pcall(Project.inspect, Storage,game.GameId,game.PlaceId,true)
     if startup and ok and root and plugin:GetSetting(key()) == true then return close() end
     widget.Enabled = true
     if not ok then return problem(root) end
+    if previous then return reviewUpgrade(previous) end
     if root then return device(root) end
     page("CHOOSE EXPERIENCE")
     row("Already working locally? Use this prompt before device setup:")
-    agentPrompt(string.format("Load roblox-devflow. Preview migration from my local workspace to universe %.0f, place %.0f. Ask which workspace and confirm before moving it.",game.GameId,game.PlaceId))
-    row("Configure this experience and place? For a different target, switch Studio windows and open DevFlow there.")
+    agentPrompt(string.format("Load skill-roblox-devflow. Preview migration from my local workspace to universe %.0f, place %.0f. Ask which workspace and confirm before moving it.",game.GameId,game.PlaceId))
+    row("Configure this experience and place? For a different target, switch Studio windows and open Skill Roblox DevFlow there.")
     row("Use this place",function()
         if legacy then return review(legacy.Name,legacy) end
         page("CHOOSE ENVIRONMENT")
@@ -247,7 +269,7 @@ local function show(startup)
     row("Choose another experience",function()
         page("SWITCH STUDIO WINDOWS")
         row("Open the desired place in Studio, or use this prompt:")
-        agentPrompt("Load roblox-devflow. List available Studio experiences and places, then ask which one to open.")
+        agentPrompt("Load skill-roblox-devflow. List available Studio experiences and places, then ask which one to open.")
         row("Close",close)
     end)
     row("Cancel",close)
@@ -273,12 +295,12 @@ local function refresh(manual)
     end
     local ok, message = pcall(show,not manual)
     if not ok then
-        warn("[DevFlow] Setup failed: "..tostring(message))
+        warn("[Skill Roblox DevFlow] Setup failed: "..tostring(message))
         widget.Enabled = true
         problem(message)
         return
     end
-    print("[DevFlow] Setup ready:", if universe == 0 then "local" else "cloud", "visible:", widget.Enabled)
+    print("[Skill Roblox DevFlow] Setup ready:", if universe == 0 then "local" else "cloud", "visible:", widget.Enabled)
 end
 
 local function schedule()

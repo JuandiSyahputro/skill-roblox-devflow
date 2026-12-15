@@ -1,4 +1,4 @@
-"""Install or maintain the user-level DevFlow skill without opening a place."""
+"""Install or maintain the user-level Skill Roblox DevFlow skill without opening a place."""
 import argparse
 import json
 import os
@@ -19,7 +19,7 @@ HOST_MARKERS = {
     "OPENCODE_SESSION_ID": "opencode", "CLAUDECODE": "claude",
     "CODEX_THREAD_ID": "codex", "GEMINI_CLI": "gemini", "CURSOR_AGENT": "cursor",
 }
-MODEL = "RobloxDevFlow.rbxmx"
+MODEL = "SkillRobloxDevFlow.rbxmx"
 
 
 def detect(env):
@@ -43,7 +43,7 @@ def model():
     tree = ET.Element("roblox", version="4")
     parent = tree
     for index, (kind, name, file) in enumerate([
-        ("Script", "RobloxDevFlow", "init.server.luau"),
+        ("Script", "SkillRobloxDevFlow", "init.server.luau"),
         ("ModuleScript", "Project", "Project.luau"),
     ]):
         item = ET.SubElement(parent, "Item", {"class": kind, "referent": str(index)})
@@ -61,7 +61,7 @@ def payload():
     result = {name.removeprefix(device.SKILL): (ROOT / name).read_bytes()
               for name in device.files()}
     manifest = json.loads(result["manifest.json"])
-    if manifest["name"] != "roblox-devflow" or manifest["version"] != device.VERSION:
+    if manifest["name"] != "skill-roblox-devflow" or manifest["version"] != device.VERSION:
         raise ValueError("Skill and installer versions differ")
     actual = {k: device.sha(v) for k, v in result.items() if k.startswith("automation/")}
     if actual != manifest["sha256"]:
@@ -99,10 +99,23 @@ def apply(changes, state_dir):
         raise
 
 
-def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False):
-    state_dir = device.check_path(home / ".roblox-devflow")
+def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False, confirm=False):
+    state_dir = device.check_path(home / ".skill-roblox-devflow")
     receipt = state_dir / "installation.json"
     previous = device.read(receipt)
+    legacy = home / ".roblox-devflow/installation.json"
+    old_receipt = device.read(legacy)
+    migrating = command == "migrate-v1"
+    if migrating:
+        if previous is not None or old_receipt is None:
+            raise ValueError("Migration requires one managed v1 installation and no v2 receipt")
+        if device.read(legacy.parent / "install.lock") is not None:
+            raise ValueError("Another installer is active")
+        if not dry_run and not confirm:
+            raise ValueError("Preview with --dry-run, then approve with --confirm")
+        previous = old_receipt
+    elif old_receipt is not None:
+        raise ValueError("Found a v1 installation. Preview migrate-v1 --dry-run first.")
     state = json.loads(previous) if previous is not None else {"files": {}, "roots": []}
     if previous is None and command != "install":
         raise ValueError("No managed installation. Run install first.")
@@ -110,7 +123,9 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False)
         before, after = device.semver(state["version"]), device.semver(device.VERSION)
         if after < before:
             raise ValueError("Refusing a downgrade")
-        if after > before and command != "update":
+        if migrating and before[0] != 1:
+            raise ValueError("Expected a v1 receipt")
+        if after > before and command != "update" and not migrating:
             raise ValueError("Use update for a new version")
     roots = set(state["roots"])
     if command == "install":
@@ -119,10 +134,15 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False)
         raise ValueError("Invalid skill roots")
     content = payload()
     targets = {}
+    old_paths = set()
     for name in sorted(roots):
-        folder = home / name / "skills/roblox-devflow"
+        folder = home / name / "skills/skill-roblox-devflow"
+        old_folder = folder.with_name("roblox-devflow")
+        if not migrating and (old_folder / "SKILL.md").exists():
+            raise ValueError(f"Review the unmanaged legacy skill: {old_folder}")
         for relative, data in content.items():
             targets[folder / relative] = data
+            old_paths.add(old_folder / relative)
     notices = []
     prior_plugin = state.get("plugins")
     if prior_plugin:
@@ -139,11 +159,27 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False)
     if plugins:
         if not plugins.is_absolute() or (not plugins.is_dir() and command != "uninstall"):
             raise ValueError("Specify an existing Studio Plugins folder")
-        for name in ("RobloxDevFlow.rbxm", "RobloxDevFlow.lua"):
+        for name in ("SkillRobloxDevFlow.rbxm", "SkillRobloxDevFlow.lua", "RobloxDevFlow.rbxm", "RobloxDevFlow.lua"):
             if (plugins / name).exists() and command != "uninstall":
                 raise ValueError(f"Another plugin exists: {plugins / name}. Avoid loading two copies.")
         targets[plugins / MODEL] = model()
+        old_plugin = plugins / "RobloxDevFlow.rbxmx"
+        if not migrating and old_plugin.exists() and command != "uninstall":
+            raise ValueError(f"Review the legacy plugin: {old_plugin}")
+        old_paths.add(old_plugin)
     managed = state["files"]
+    retire = []
+    if migrating:
+        if set(managed) != {str(p) for p in old_paths}:
+            raise ValueError("Unexpected v1 receipt paths. Review manually.")
+        for path in sorted(old_paths):
+            data = device.read(path)
+            if data is None or device.sha(data) != managed[str(path)]:
+                raise ValueError(f"Missing or modified v1 file: {path}")
+            retire.append((path, data, None))
+        retire.append((legacy, old_receipt, None))
+        managed, previous = {}, None
+        notices.append("Back up and retire only verified v1 files. Migrate project folders and Studio places separately.")
     if set(managed) - {str(p) for p in targets}:
         raise ValueError("Unrecognized receipt paths. Review before changing files.")
     changes, hashes, problems = [], {}, []
@@ -168,20 +204,22 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False)
     })
     if previous != new:
         changes.append((receipt, previous, new))
+    changes.extend(retire)
     if command == "verify" and changes:
         raise ValueError("Missing or outdated files; run repair from the matching reviewed package")
     if not dry_run and command != "verify":
         apply(changes, state_dir)
     return {"action": command, "dryRun": dry_run, "version": state.get("version") if new is None else device.VERSION,
             "filesChangedOrPlanned": len(changes), "agent": agent,
-            "skillFolders": [str(home / n / "skills/roblox-devflow") for n in sorted(roots)],
+            "skillFolders": [str(home / n / "skills/skill-roblox-devflow") for n in sorted(roots)],
             "plugin": str(plugins / MODEL) if plugins else None, "notices": notices,
             "manualChecks": device.diagnose()["manualChecks"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["install","update","verify","repair","uninstall","doctor"])
+    parser.add_argument("command", choices=["install","update","verify","repair","uninstall","doctor","migrate-v1"])
+    parser.add_argument("--confirm", action="store_true", help="Approve migration of verified v1 files")
     parser.add_argument("--agent", choices=["auto", *AGENTS], default="auto")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--plugins", type=Path, help="Existing Studio Plugins folder")
@@ -196,10 +234,10 @@ def main():
         return
     plugins = Path(os.path.abspath(args.plugins.expanduser())) if args.plugins else None
     def run():
-        print(device.encode(manage(home, args.command, agent, plugins, args.skip_plugin, args.dry_run)).decode())
+        print(device.encode(manage(home, args.command, agent, plugins, args.skip_plugin, args.dry_run, args.confirm)).decode())
     if args.dry_run or args.command == "verify":
         return run()
-    lock = device.check_path(home / ".roblox-devflow/install.lock")
+    lock = device.check_path(home / ".skill-roblox-devflow/install.lock")
     lock.parent.mkdir(exist_ok=True)
     lock.open("x").close()
     try:
@@ -212,4 +250,4 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        sys.exit(f"DevFlow stopped: {exc}")
+        sys.exit(f"Skill Roblox DevFlow stopped: {exc}")

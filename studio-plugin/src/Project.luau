@@ -46,17 +46,24 @@ function Project.isLocal(universe, place)
     return universe == 0 and place == 0
 end
 
-function Project.inspect(storage, universe, place)
-    assert(universe > 0 and place > 0, "Save the place to Roblox first, then reopen DevFlow.")
-    local root = unique(storage, "DevFlow")
+function Project.inspect(storage, universe, place, previewUpgrade)
+    assert(universe > 0 and place > 0, "Save the place to Roblox first, then reopen Skill Roblox DevFlow.")
+    local root = unique(storage, "SkillRobloxDevFlow")
+    local previous = unique(storage, "DevFlow")
+    if previous then
+        assert(not root, "Both configuration folders exist. Reconcile manually.")
+        assert(previewUpgrade, "Open Skill Roblox DevFlow to review the v1 migration.")
+        root = previous
+    end
     if root then
-        assert(root:IsA("Folder") and root:GetAttribute("SchemaVersion") == 1, "Unsupported DevFlow schema")
-        assert(matches(root, universe, place), "DevFlow belongs to another place. Review the copied configuration.")
+        assert(root:IsA("Folder") and root:GetAttribute("SchemaVersion") == 1, "Unsupported Skill Roblox DevFlow schema")
+        assert(matches(root, universe, place), "Skill Roblox DevFlow belongs to another place. Review the copied configuration.")
         assert(profiles[root:GetAttribute("Environment")], "Unknown environment")
         for _,name in {"Rules","Memory","Versions","Changelog","Configuration"} do
             assert(unique(root,name):IsA("Folder"), "Invalid " .. name)
         end
         Project.bump(root:GetAttribute("CurrentVersion"), "patch")
+        if previous then return nil, nil, previous end
         return root, nil
     end
     local ai = unique(storage,"AI")
@@ -75,13 +82,21 @@ function Project.inspect(storage, universe, place)
     return nil, legacy
 end
 
+function Project.upgrade(storage, universe, place, expected, version, environment)
+    local _, _, previous = Project.inspect(storage, universe, place, true)
+    assert(previous and previous == expected and previous:GetAttribute("CurrentVersion") == version
+        and previous:GetAttribute("Environment") == environment, "Configuration changed. Reopen setup.")
+    previous.Name = "SkillRobloxDevFlow"
+    return previous
+end
+
 function Project.create(storage, universe, place, environment, adopt)
     local existing, legacy = Project.inspect(storage, universe, place)
     assert(not existing and profiles[environment], "Already configured or invalid environment")
     assert((legacy ~= nil) == adopt, "Recheck migration choice")
     if legacy then assert(environment == legacy.Name, "Legacy environment mismatch") end
     local version = if legacy then legacy:GetAttribute("CurrentVersion") else "0.0.0"
-    local root = make("Folder","DevFlow",nil)
+    local root = make("Folder","SkillRobloxDevFlow",nil)
     root:SetAttribute("SchemaVersion",1)
     root:SetAttribute("UniverseId",universe)
     root:SetAttribute("PlaceId",place)
@@ -110,7 +125,7 @@ function Project.create(storage, universe, place, environment, adopt)
         make("ObjectValue","LegacyProfile",root,legacy)
         root:SetAttribute("ImportedVersion",version)
     end
-    assert(not unique(storage,"DevFlow"), "Concurrent initialization")
+    assert(not unique(storage,"SkillRobloxDevFlow"), "Concurrent initialization")
     root.Parent = storage
     return root
 end

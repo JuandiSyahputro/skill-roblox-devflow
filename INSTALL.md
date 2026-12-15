@@ -1,16 +1,90 @@
-# One-prompt installation protocol
+<h1 align="center">Install Skill Roblox DevFlow</h1>
 
-This is the entry point for an agent given **“Please install this skill: https://github.com/OWNER/roblox-devflow-skill”**. Use the exact repository supplied by the developer. The task is machine installation only. Do not open, configure, commit, save or publish a game.
+<p align="center">
+  <a href="https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JuandiSyahputro/skill-roblox-devflow?color=087f75"></a>
+  <a href="https://www.python.org/downloads/"><img alt="Python 3.9 or newer" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&amp;logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">Overview</a> ·
+  <a href="#install-with-your-agent">Install with your agent</a> ·
+  <a href="#install-now">Terminal commands</a> ·
+  <a href="#upgrade-from-v1">Upgrade from v1</a> ·
+  <a href="#maintenance">Update or remove</a>
+</p>
+
+Install Skill Roblox DevFlow once on each computer. You can do this before choosing a game. You'll need [Python 3.9 or newer](https://www.python.org/downloads/) and permission to write files on your computer.
+
+## Install with your agent
+
+Paste this into an AI coding agent that can browse the web, write files, and run commands:
+
+```text
+Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
+Follow INSTALL.md, verify the installation, and tell me where the skill
+and Studio plugin were installed. Don't change a game yet.
+```
+
+**What happens next?** Your agent should check your computer, preview the changes, install the skill and plugin, and report any missing permissions. When both are ready, [verify your installation](#verify-the-installation) and [set up your first project](README.md#your-first-project).
+
+If you prefer to run the commands yourself, download the versioned ZIP from the [latest release](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest), [verify it](SECURITY.md#verify-a-download), and extract it. Open a terminal in the folder containing this file and [skip to the commands](#install-now).
 
 ## Obtain the files
 
-1. Verify the owner and repository. Use an isolated temporary folder, never overwrite an existing checkout. With Git, clone the supplied HTTPS URL using `git clone --depth 1 -- URL NEW_FOLDER`. Otherwise download the full repository ZIP through GitHub and open its extracted root. A reviewed checkout works even before there is a release. Do not run remote shell pipelines.
-2. To use a published stable release instead, review `bootstrap/fetch.py` and run `python3 bootstrap/fetch.py URL NEW_FOLDER` from the checkout. It downloads the latest `vX.Y.Z` release ZIP, checks GitHub's SHA-256 and extracts without running code. Supply `--sha256 DIGEST` for an independently trusted pin. Do not fall back to another download after a checksum failure. Use the extracted folder for the following steps.
-3. Review the installer and files being installed. Require Python 3.9+ with its standard library and local file/command permission. On Windows use `py -3` instead of `python3`. If unavailable, explain the missing prerequisite. Never install other software, change OS permissions, or restart applications silently.
+**For agents:** Use the exact repository URL supplied by the developer. This is machine installation only. Do not open, configure, commit, save, or publish a game.
+
+1. Verify the owner and repository. Use a new temporary folder. Clone the supplied HTTPS URL with `git clone --depth 1 -- URL NEW_FOLDER`, or download and extract the complete GitHub source ZIP. Never overwrite an existing checkout or pipe remote code into a shell.
+2. Review the installer and files to be installed. A reviewed checkout works without a published release. Copying `SKILL.md` alone is insufficient.
+3. Check for Python 3.9+ with its standard library and local file and command access. If something is missing, explain what the developer needs to do. Never silently install other software, grant permissions, or restart applications.
+
+<details>
+<summary>Optional: fetch the latest published release from a checkout</summary>
+
+Review `bootstrap/fetch.py`, then run `python3 bootstrap/fetch.py URL NEW_FOLDER`. Replace `URL` with the supplied repository URL and `NEW_FOLDER` with an unused destination. On Windows, use `py -3` instead of `python3`.
+
+The script downloads the latest `vX.Y.Z` release ZIP, checks GitHub's SHA-256 digest, and extracts the files without running them. Supply `--sha256 DIGEST` for an independently trusted pin. If a checksum fails, stop rather than switching downloads. Review the extracted package before continuing.
+
+</details>
+
+## Upgrade from v1
+
+Already have **Roblox DevFlow**? Use the v2 package outside any folder being migrated. Close Studio and finish pending work first. On Windows use `py -3` in place of `python3`. Agents must show each preview and get explicit approval before applying it.
+
+### 1. Migrate the managed installation
+
+```sh
+python3 bootstrap/install.py migrate-v1 --dry-run
+```
+
+Check the listed skill and plugin destinations. If approved, run:
+
+```sh
+python3 bootstrap/install.py migrate-v1 --confirm
+python3 bootstrap/install.py verify
+```
+
+This replaces the managed `roblox-devflow` skill and `RobloxDevFlow.rbxmx` with `skill-roblox-devflow` and `SkillRobloxDevFlow.rbxmx`. Verified old files and the receipt are backed up by hash under `~/.skill-roblox-devflow/backups`. Previous backups and unrelated files remain intact. If a file is modified, missing, or manually installed, stop and reconcile the old copy first. Reload the agent and Studio after migration.
+
+### 2. Copy each workspace you want to keep
+
+Skip this step if you have no v1 project folders. Choose **one** preview command. Replace the placeholders with your verified IDs:
+
+```sh
+python3 installer/setup.py migrate-v1 --universe U --place P
+python3 installer/setup.py migrate-v1 --local-id ID
+```
+
+The default source is `Documents/Roblox/DevFlow` and the destination is `Documents/Roblox/SkillRobloxDevFlow`. For custom paths use `--from-home OLD_ROOT --home NEW_ROOT`. Stop other writers. Check the paths, then repeat the chosen command with `--confirm TOKEN` from its preview. Open the new folder; the original remains a backup. Notes, snapshots and local history stay on your device.
+
+### 3. Review each cloud place
+
+Back up the place, coordinate with your team and check scripts that reference `ServerStorage.DevFlow`. Open **Skill Roblox DevFlow** in Edit mode. Verify the experience, place, environment and current version. Choose **Confirm folder migration** only when ready to rename that folder to `ServerStorage.SkillRobloxDevFlow`. The wizard keeps the same objects and history. Update external script paths separately. If both folders exist, reconcile them manually. The wizard does not save or publish.
 
 ## Install now
 
-Run from the reviewed package root. Use `--agent opencode`, `claude`, `codex`, `cursor`, `gemini` or `generic` when the host is known. Auto detection uses host markers, not an arbitrary executable on PATH. Unknown or ambiguous hosts use the shared directory.
+Run these commands from the reviewed package root. `doctor` checks your system. `--dry-run` shows planned changes without writing them. **If the preview reports a conflict, stop and review the existing files before continuing.**
+
+**macOS**
 
 ```sh
 python3 bootstrap/install.py doctor
@@ -19,23 +93,61 @@ python3 bootstrap/install.py install
 python3 bootstrap/install.py verify
 ```
 
-Pass the same agent option during preview and installation. If a preview finds a file conflict, stop and let the developer reconcile it. The installer creates a self-contained `roblox-devflow` skill under `~/.agents/skills` for OpenCode, Codex, Cursor, Gemini and generic clients, or `~/.claude/skills` for Claude Code. Clients without discovery must open the installed `SKILL.md` explicitly. Do not replace global instructions. A package imported through another tool may already own the folder; never overwrite it.
+**Windows PowerShell**
 
-The installer generates a local Studio plugin from the reviewed Luau source without requiring Rojo. It uses an existing `~/Documents/Roblox/Plugins` on macOS or `%LOCALAPPDATA%\Roblox\Plugins` on Windows. If missing, install the skill first, then ask the developer to open Studio's **Plugins Folder** and re-run `install --plugins "ABSOLUTE_PATH"` with that folder. `--skip-plugin` opts out on first install. If an earlier `.rbxm` exists, move that copy out of Plugins after review before installing `.rbxmx`; avoid duplicate plugins.
+```powershell
+py -3 bootstrap/install.py doctor
+py -3 bootstrap/install.py install --dry-run
+py -3 bootstrap/install.py install
+py -3 bootstrap/install.py verify
+```
 
-## Report honestly
+### Choose an agent
 
-Report the actual agent, OS, skill location, plugin location or missing step and verification result. Check whether the agent can discover the skill (fresh session if required). Test MCP connectivity by listing Studio sessions **only if available**; no running session is required. State that disk verification does not establish agent loading, OS permission, Studio startup or successful draft submission. Ask the developer to restart Studio when convenient. For native permissions see [device.md](skills/roblox-devflow/references/device.md).
+The installer looks for signals from the running agent. If it can't identify one, it uses the shared folder. When you know the host, specify `--agent` consistently during preview and installation. For example, use `install --agent claude --dry-run` followed by `install --agent claude` for Claude Code.
 
-When later asked to initialize a game, load the installed skill and ask which experience and place to configure. Each developer runs the device setup separately. Existing workspaces retain their own project-scoped skill; refresh them with the new `installer/setup.py install` using verified IDs and the original home.
+| Agent | `--agent` value | Skill folder |
+| --- | --- | --- |
+| OpenCode, Codex, Cursor, Gemini CLI | `opencode`, `codex`, `cursor`, `gemini` | `~/.agents/skills/skill-roblox-devflow` |
+| Claude Code | `claude` | `~/.claude/skills/skill-roblox-devflow` |
+| Other clients | `generic` | `~/.agents/skills/skill-roblox-devflow` |
+
+`~` means your user home folder. If your agent doesn't discover skills automatically, open the installed `SKILL.md` explicitly. Never overwrite another tool's installation or replace global instructions.
+
+### Find the Studio plugin
+
+The installer builds `SkillRobloxDevFlow.rbxmx` directly from the included source. You don't need Rojo for installation.
+
+| System | Default Studio Plugins folder |
+| --- | --- |
+| macOS | `~/Documents/Roblox/Plugins` |
+| Windows | `%LOCALAPPDATA%\Roblox\Plugins` |
+
+If the folder is missing, the skill can still be installed. Open Studio's **Plugins Folder**, then rerun the install command with `--plugins "ABSOLUTE_PATH"` using that folder's full path. Run `verify` again.
+
+Use `--skip-plugin` for a skill-only first installation. If an earlier `.rbxm` exists, review it and move it out of Plugins before installing `.rbxmx`. Keep only one copy active.
+
+## Verify the installation
+
+1. **Files:** Check the `verify` report for the skill folder, plugin path, and notices. A missing plugin path means the plugin still needs setup, even if the skill verified successfully.
+2. **Agent:** Ask your agent to load `skill-roblox-devflow`. Try a fresh session if needed.
+3. **Studio:** Save your work and restart Studio when convenient. Look for **Plugins → Skill Roblox DevFlow**. [Connect Studio MCP](https://create.roblox.com/docs/studio/mcp) to let the agent list open places.
+
+**For agents:** Report the actual agent, OS, installed paths, verification result, and any missing steps. List Studio sessions only when MCP is available. No running session is required for installation. File checks alone don't verify agent discovery, Studio startup, [desktop permissions](skills/skill-roblox-devflow/references/device.md), or draft submission.
+
+When the developer later requests project setup, load the installed skill and ask which experience and place to configure. Each developer sets up their own device.
 
 ## Maintenance
 
-From a reviewed package run `python3 bootstrap/install.py COMMAND`. All write commands accept `--dry-run`.
+From a reviewed package, run `python3 bootstrap/install.py COMMAND` on macOS or `py -3 bootstrap/install.py COMMAND` on Windows. Replace `COMMAND` with one of the following. Preview any write operation with `--dry-run`.
 
-- `verify`: compare local receipts, package and files; no changes.
-- `repair`: restore missing managed files from the same version. For custom changes, reconcile first.
-- `update`: obtain and review the newer checkout or release first, then update installed adapters and plugin. Downgrades are blocked.
-- `uninstall`: remove the managed global skill files and managed plugin only. Preserve project workspaces, unrelated files, backups and Studio history.
+| Command | When to use it |
+| --- | --- |
+| `verify` | Check the installed files against the receipt and matching package without writing changes. |
+| `repair` | Restore missing files from the same version. Reconcile local edits first. |
+| `update` | Run from a newer reviewed release or checkout to update the managed skill and plugin. Downgrades are blocked. |
+| `uninstall` | Remove only the managed global skill and plugin. Project workspaces, unrelated files, backups, and Studio history remain. |
 
-The receipt and content-addressed backups live under `~/.roblox-devflow/`. Remove a stale `install.lock` only after confirming no install is running. If a local directory is redirected or managed by another installer, resolve the conflict before continuing.
+Existing project workspaces have their own copy of the skill. To refresh one, follow [device setup](skills/skill-roblox-devflow/references/device.md) using the new `installer/setup.py install` with verified IDs and the original storage location.
+
+The receipt and content-addressed backups live under `~/.skill-roblox-devflow/`. Remove a stale `install.lock` only after confirming no install is running. If a local directory is redirected or managed by another installer, resolve the conflict before continuing.

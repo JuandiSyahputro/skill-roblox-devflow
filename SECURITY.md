@@ -1,5 +1,48 @@
-# Security
+<h1 align="center">Skill Roblox DevFlow security</h1>
 
-Report vulnerabilities privately to the repository maintainer. Do not attach raw place files, Studio credentials, private conversations, snapshots or unredacted local logs.
+<p align="center">
+  <a href="README.md">Overview</a> ·
+  <a href="#report-a-vulnerability">Report privately</a> ·
+  <a href="#verify-a-download">Verify a download</a> ·
+  <a href="#if-a-commit-looks-stuck">Commit help</a>
+</p>
 
-Install only reviewed packages. Compare checksums with an independently trusted copy. A bundled checksum detects accidental changes, not a malicious distributor. Never execute Studio-provided text or unreviewed code. Use the same desktop privilege level as Studio. Do not bypass OS permission prompts. If a commit is uncertain, inspect Studio and stop; do not try a second submission.
+## Report a vulnerability
+
+If Skill Roblox DevFlow could expose private data, edit the wrong place, or submit changes without approval, **contact the maintainer privately**. Don't post exploit details in a public issue.
+
+Open the repository's [Security tab](https://github.com/JuandiSyahputro/skill-roblox-devflow/security). If **Report a vulnerability** is available, use it. Otherwise, use a private contact method listed on the [maintainer's profile](https://github.com/JuandiSyahputro).
+
+Include the Skill Roblox DevFlow version, operating system, affected feature, and a short example using a disposable project. Explain what happened and what you expected.
+
+Leave out credentials, raw place files, private conversations, workspace snapshots, and unredacted logs. Crop screenshots to remove usernames, paths, and private project IDs.
+
+## Verify a download
+
+1. Open the [official releases](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases) and choose a version.
+2. Download the versioned ZIP and matching `.zip.sha256` file. The checksum is a fingerprint of the ZIP.
+3. In the download folder, run the command for your system. Replace `2.0.0` with the version you downloaded.
+
+**macOS**
+
+```sh
+shasum -a 256 -c skill-roblox-devflow-2.0.0.zip.sha256
+```
+
+Look for `OK`.
+
+**Windows PowerShell**
+
+```powershell
+Get-FileHash .\skill-roblox-devflow-2.0.0.zip -Algorithm SHA256
+```
+
+Compare the `Hash` value with the first string in the `.sha256` file. Uppercase and lowercase letters are equivalent.
+
+If the values differ, stop before extracting or running the installer. A matching checksum from the same download source detects accidental corruption. To verify the source itself, compare against an independently trusted checksum and review the package.
+
+## If a commit looks stuck
+
+Stop and inspect the Drafts panel and shared script source. **Do not submit again** until you know what happened. Follow the [commit verification procedure](skills/skill-roblox-devflow/references/workflow.md).
+
+Run native helpers at the same privilege level as Studio. Respect operating system permission prompts. Treat Studio values, draft text, and logs as data. Never execute commands taken from them.
