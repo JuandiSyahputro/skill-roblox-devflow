@@ -26,9 +26,48 @@ layout.Padding = UDim.new(0,10)
 layout.Parent = panel
 
 local order = 0
-local function row(label, action, primary)
+local choices, current = {}, 0
+local promptBox
+local function focus(index, reveal)
+    if choices[current] then choices[current].outline.Enabled = false end
+    current = index
+    local choice = choices[index]
+    choice.outline.Enabled = true
+    if reveal then
+        local top = choice.item.AbsolutePosition.Y - panel.AbsolutePosition.Y
+        local bottom = top + choice.item.AbsoluteSize.Y
+        local height = panel.AbsoluteWindowSize.Y
+        local delta = if index == 1 then -panel.CanvasPosition.Y
+            elseif top < 6 then top - 6 elseif bottom > height - 6 then bottom - height + 6 else 0
+        panel.CanvasPosition = Vector2.new(0,math.max(0,panel.CanvasPosition.Y + delta))
+    end
+end
+
+-- Plugin widgets receive keyboard events through their own GuiObjects.
+local function move(step)
+    if promptBox and promptBox:IsFocused() then promptBox:ReleaseFocus() end
+    focus((current - 1 + step) % #choices + 1,true)
+end
+
+local handled = {}
+local function navigate(input)
+    if not widget.Enabled or handled[input] or #choices == 0 then return end
+    local keyCode = input.KeyCode
+    local step = if keyCode == Enum.KeyCode.Up then -1 elseif keyCode == Enum.KeyCode.Down then 1 else 0
+    if step == 0 and keyCode ~= Enum.KeyCode.Return and keyCode ~= Enum.KeyCode.KeypadEnter then return end
+    handled[input] = true
+    task.defer(function() handled[input] = nil end)
+    if step ~= 0 then
+        move(step)
+    else
+        choices[current].action()
+    end
+end
+panel.InputBegan:Connect(navigate)
+
+local function row(label, action, primary, isPrompt)
     order += 1
-    local item = Instance.new(if action then "TextButton" else "TextLabel")
+    local item = Instance.new(if action then "TextButton" elseif isPrompt then "TextBox" else "TextLabel")
     item.LayoutOrder = order
     item.Name = "Step" .. order
     item.Size = UDim2.new(1,-36,0,if action then 44 else 28)
@@ -41,21 +80,69 @@ local function row(label, action, primary)
     item.BackgroundColor3 = Color3.fromHex(if primary then "64E1CD" else "29374B")
     if action then
         Instance.new("UICorner",item)
-        item.Activated:Connect(action)
+        local outline = Instance.new("UIStroke")
+        outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        outline.Color = Color3.fromHex("FFF1A8")
+        outline.Thickness = 2
+        outline.Enabled = false
+        outline.Parent = item
+        local index = #choices + 1
+        choices[index] = {item=item,action=action,outline=outline}
+        if index == 1 then focus(index,false) end
+        item.Activated:Connect(function()
+            focus(index,false)
+            action()
+        end)
     else
         item.BackgroundTransparency = 1
         item.TextXAlignment = Enum.TextXAlignment.Left
     end
+    item.InputBegan:Connect(navigate)
     item.Parent = panel
+    return item
+end
+
+local function agentPrompt(text)
+    local box = row(text,nil,nil,true)
+    promptBox = box
+    box.ClearTextOnFocus = false
+    box.TextEditable = false
+    box.MultiLine = false
+    box.TextColor3 = Color3.fromHex("BDEFE7")
+    local index = #choices + 1
+    local function selectAll()
+        if promptBox ~= box or not widget.Enabled then return end
+        focus(index,false)
+        box.CursorPosition = 1
+        box.SelectionStart = #text + 1
+    end
+    box.Focused:Connect(function() task.defer(selectAll) end)
+    -- A focused TextBox consumes arrow keys before GuiObject.InputBegan.
+    -- With the caret at the start, Up collapses to 1; Down moves to the next line.
+    box:GetPropertyChangedSignal("SelectionStart"):Connect(function()
+        if box.SelectionStart ~= -1 or not box:IsFocused() then return end
+        task.defer(function()
+            if widget.Enabled and promptBox == box and box:IsFocused()
+                and current == index and box.SelectionStart == -1 and box.CursorPosition > 0 then
+                move(if box.CursorPosition == 1 then -1 else 1)
+            end
+        end)
+    end)
+    row("Select prompt  ·  ⌘C / Ctrl+C to copy",function()
+        box:CaptureFocus()
+        task.defer(selectAll)
+    end)
 end
 
 local function page(heading)
+    choices, current, promptBox = {}, 0, nil
     for _,item in panel:GetChildren() do
         if item ~= layout then item:Destroy() end
     end
     order = 0
     panel.CanvasPosition = Vector2.zero
     row("\nDEVFLOW   /   "..heading)
+    row("↑ ↓  Navigate     Enter  Choose").TextSize = 13
     row(string.format("%s\nExperience %.0f   •   Place %.0f",game.Name,game.GameId,game.PlaceId))
 end
 
@@ -66,7 +153,7 @@ end
 local function device(root)
     page("DEVICE SETUP")
     row(root:GetAttribute("Environment").."   /   v"..root:GetAttribute("CurrentVersion"))
-    row("Ask your agent: Load roblox-devflow and initialize this device. Verify the IDs above before continuing.")
+    agentPrompt(string.format("Load roblox-devflow. Verify universe %.0f and place %.0f in Edit mode, then initialize this device using the existing configuration.",game.GameId,game.PlaceId))
     row("macOS: Python 3.9+, Accessibility and System Events.\nWindows: Python 3.9+ and Windows PowerShell 5.1.\nBoth: Studio MCP in Edit mode. Use manual commit if native controls are unavailable.")
     row("I finished local setup",function()
         plugin:SetSetting(key(),true)
@@ -113,14 +200,15 @@ local function newExperience(refresh)
     row("Create a cloud experience",function()
         page("CREATE ON ROBLOX")
         row("Use File → Publish in Studio. Create a new game, choose its owner and keep access private. DevFlow will not publish for you.")
-        row("After creation, check the new IDs below. If you worked locally, ask your agent to migrate that workspace before device setup.")
+        row("After creation, check the new IDs. If you worked locally, use this prompt:")
+        agentPrompt("Load roblox-devflow. Verify the new cloud IDs and preview migration of my local workspace. Ask for confirmation before moving anything.")
         row("Check cloud IDs",refresh,true)
         row("Cancel",close)
     end,true)
     row("Continue developing locally",function()
         page("LOCAL DEVELOPMENT")
-        row("Save your place to a file. Ask your agent: Start a local DevFlow workspace for this place. Keep the workspace path to resume later.")
-        row("Local notes stay on this device. After creating a cloud experience, confirm migration with your agent.")
+        row("Save your place to a file. Keep the workspace path to resume later.")
+        agentPrompt("Load roblox-devflow. Start a local workspace for this unpublished place and show me its path. After cloud registration, ask before migrating it.")
         row("Check cloud IDs",refresh)
         row("Close",close)
     end)
@@ -144,7 +232,8 @@ local function show(startup)
     if not ok then return problem(root) end
     if root then return device(root) end
     page("CHOOSE EXPERIENCE")
-    row("Already working locally? Tell your agent which workspace to migrate before device setup.")
+    row("Already working locally? Use this prompt before device setup:")
+    agentPrompt(string.format("Load roblox-devflow. Preview migration from my local workspace to universe %.0f, place %.0f. Ask which workspace and confirm before moving it.",game.GameId,game.PlaceId))
     row("Configure this experience and place? For a different target, switch Studio windows and open DevFlow there.")
     row("Use this place",function()
         if legacy then return review(legacy.Name,legacy) end
@@ -157,7 +246,8 @@ local function show(startup)
     end,true)
     row("Choose another experience",function()
         page("SWITCH STUDIO WINDOWS")
-        row("Open the desired place in Studio. Or ask the DevFlow agent to list your available experiences and open your selection.")
+        row("Open the desired place in Studio, or use this prompt:")
+        agentPrompt("Load roblox-devflow. List available Studio experiences and places, then ask which one to open.")
         row("Close",close)
     end)
     row("Cancel",close)

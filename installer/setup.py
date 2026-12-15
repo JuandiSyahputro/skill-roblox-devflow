@@ -14,7 +14,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 
 
 def default_home():

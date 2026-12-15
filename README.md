@@ -2,7 +2,7 @@
 
 A Studio setup wizard and portable AI agent skill for Team Create. Configure a place once, onboard each developer separately, then use the same draft review, changelog and semantic version workflow across projects. No Git repository is needed for the game.
 
-**v1.2.1 · Preview** — Built for Studio Edit mode. Native submissions require a supported desktop and explicit approval. No automatic publishing. The plugin does not run a background agent.
+**v1.3.0 · Preview** — Built for Studio Edit mode. Native submissions require a supported desktop and explicit approval. No automatic publishing. The plugin does not run a background agent.
 
 ## Install with one prompt
 
@@ -18,6 +18,8 @@ Follow INSTALL.md, verify the installation, and report any manual steps.
 Alternatively run `python3 bootstrap/install.py install` then `python3 bootstrap/install.py verify` from a reviewed checkout. The bootstrap generates `RobloxDevFlow.rbxmx` in an existing Studio Plugins folder. Do not install the binary `.rbxm` alongside it.
 
 ## Get started
+
+With the DevFlow window focused, use **↑ / ↓** to move between actions and **Enter** to choose. Activate **Select prompt**, then press **⌘C** on macOS or **Ctrl+C** on Windows to copy the full prompt into your agent.
 
 1. Complete the machine installation above. For manual setup instead, extract the release ZIP or [build the plugin](#build-from-source) and copy only `dist/RobloxDevFlow.rbxm` to Studio's **Plugins Folder**.
 2. Restart Studio when ready. On a new Baseplate, choose **Create a cloud experience**, **Continue developing locally**, **Open an existing experience** or **Cancel**. Local mode: save your place to disk and ask your agent to start a local workspace. Keep the printed path. [Resume or migrate later](skills/roblox-devflow/references/device.md#local-onboarding).
@@ -63,7 +65,7 @@ python3 -m unittest discover -s tests -v
 python3 installer/package.py
 ```
 
-Windows: substitute `py -3` for `python3`. The packager runs `rojo build`, checks helper hashes and creates `dist/RobloxDevFlow.rbxm` and `dist/roblox-devflow-skill-1.2.1.zip`. Upload the ZIP and `.sha256` as assets on the `v1.2.1` GitHub release; generated binaries and local project data are excluded from source control.
+Windows: substitute `py -3` for `python3`. The packager runs `rojo build`, checks helper hashes and creates `dist/RobloxDevFlow.rbxm` and `dist/roblox-devflow-skill-1.3.0.zip`. Upload the ZIP and `.sha256` as assets on the `v1.3.0` GitHub release; generated binaries and local project data are excluded from source control.
 
 See [configuration and migration](docs/configuration.md), [device setup](skills/roblox-devflow/references/device.md), [versioning procedure](skills/roblox-devflow/references/workflow.md) and [validation checklist](docs/validation.md).
 

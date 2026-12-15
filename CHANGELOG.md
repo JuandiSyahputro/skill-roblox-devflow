@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 — Keyboard setup and copyable prompts
+
+- Navigate setup with Up, Down and Enter, with visible focus and automatic scrolling.
+- Select complete agent prompts for native clipboard copying, including cloud IDs where applicable.
+
 ## 1.2.1 — Edit mode startup
 
 - Open the wizard without waiting for the game to load in Edit mode.
