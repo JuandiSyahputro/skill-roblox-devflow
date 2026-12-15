@@ -8,6 +8,21 @@ Use the reviewed release package or source checkout. Never synthesize personal p
 4. For macOS, permit the actual agent host under Accessibility and Automation → System Events. Windows requires Windows PowerShell 5.1 at Studio's privilege level, an unlocked desktop and team-approved execution policy. Test with `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Test-Commit.ps1`. It uses simulated controls. If either integration is unavailable use manual commit. Never bypass OS controls.
 5. Ask a fresh session in the workspace for environment, version, unresolved risks and handover. Check against Studio. Do not claim support for clients you haven't tested.
 
+## Local onboarding
+
+For verified `0/0` places explain that no cloud registration is needed for local development. Ask only for choices not already made. Indonesian: **Buat experience di Roblox / Lanjut secara lokal / Buka experience yang sudah ada / Batal**.
+
+- **Create:** Guide the developer through Studio File → Publish to create a new private experience. Only the developer publishes. After creation recheck both IDs directly and show the pair before cloud setup.
+- **Local:** Have the developer save a local place file. For a new workspace run `python3 installer/setup.py local` once. Report the printed folder and its 32-character ID. Open that workspace; keep notes in `HANDOVER.md`. The workspace does not save the Studio file. To resume, confirm the exact folder with the developer and run `python3 installer/setup.py local --local-id ID`. Never infer identity from `Place1` or `0/0`. No shared rules, commits, versioning, snapshots or cloud saves in local mode.
+- **Existing:** Have the developer preserve their work and open the intended experience. Refresh Studio sessions and verify the selected IDs.
+- **Cancel:** Stop immediately without changes.
+
+### After cloud registration
+
+When the agent next sees a selected cloud place, check whether the current workspace is under `local/` or the developer identifies an earlier local workspace. Do not scan or automatically select unrelated folders. Confirm the original local ID and the intended experience, place and environment. Review the live configuration and any existing history. Close apps holding the source folder; run from the global skill or reviewed package outside the moving workspace.
+
+Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` with the original `--home` if applicable. Show the preview and ask explicit permission to move this folder to this exact destination. Recheck Studio IDs, then repeat with `--confirm TOKEN` from the preview. Stop on any conflict; never merge or overwrite. Open the new folder and run `check` before normal cloud onboarding and sync. The retained `local.json` records provenance only. Do not upload private notes or assume the place itself was transferred.
+
 ## Native dialog fallback
 
 Only for a newly initiated explicitly approved commit with verified scope that MCP cannot submit. Match SHA-256 of the local helper with the reviewed manifest beside SKILL.md. Independently confirm one Studio process, PID, correct place and focused English modal. Never automate a previous or ambiguous operation. Keep Studio focused and run in the background with a 15-second process timeout. Pass arguments literally, never interpolate generated text into shell code.

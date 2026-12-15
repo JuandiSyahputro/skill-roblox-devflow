@@ -107,14 +107,44 @@ local function review(environment, legacy)
     row("Cancel",close)
 end
 
+local function newExperience(refresh)
+    page("NEW EXPERIENCE")
+    row("This place is local. You can start work without publishing.")
+    row("Create a cloud experience",function()
+        page("CREATE ON ROBLOX")
+        row("Use File → Publish in Studio. Create a new game, choose its owner and keep access private. DevFlow will not publish for you.")
+        row("After creation, check the new IDs below. If you worked locally, ask your agent to migrate that workspace before device setup.")
+        row("Check cloud IDs",refresh,true)
+        row("Cancel",close)
+    end,true)
+    row("Continue developing locally",function()
+        page("LOCAL DEVELOPMENT")
+        row("Save your place to a file. Ask your agent: Start a local DevFlow workspace for this place. Keep the workspace path to resume later.")
+        row("Local notes stay on this device. After creating a cloud experience, confirm migration with your agent.")
+        row("Check cloud IDs",refresh)
+        row("Close",close)
+    end)
+    row("Open an existing experience",function()
+        page("OPEN EXISTING")
+        row("Save local work first. Open your chosen experience from Studio Home, then open DevFlow in that window.")
+        row("Close",close)
+    end)
+    row("Cancel",close)
+end
+
 local function show(startup)
     if not RunService:IsEdit() then return end
+    if Project.isLocal(game.GameId,game.PlaceId) then
+        widget.Enabled = true
+        return newExperience(function() show(false) end)
+    end
     local ok, root, legacy = pcall(Project.inspect, Storage,game.GameId,game.PlaceId)
-    if startup and ok and root and plugin:GetSetting(key()) == true then return end
+    if startup and ok and root and plugin:GetSetting(key()) == true then return close() end
     widget.Enabled = true
     if not ok then return problem(root) end
     if root then return device(root) end
     page("CHOOSE EXPERIENCE")
+    row("Already working locally? Tell your agent which workspace to migrate before device setup.")
     row("Configure this experience and place? For a different target, switch Studio windows and open DevFlow there.")
     row("Use this place",function()
         if legacy then return review(legacy.Name,legacy) end
@@ -132,11 +162,52 @@ local function show(startup)
     end)
     row("Cancel",close)
 end
+
+-- Edit sessions can remain unloaded indefinitely. Observe identity instead.
+local lastUniverse, lastPlace
+local queued, unloaded = false, false
+local function refresh(manual)
+    if unloaded or not RunService:IsEdit() then return end
+    local universe, place = game.GameId, game.PlaceId
+    if not manual and lastUniverse ~= nil then
+        if universe == lastUniverse and place == lastPlace then return end
+        if not widget.Enabled then return end -- Respect dismissal.
+    end
+    lastUniverse, lastPlace = universe, place
+    if (universe == 0) ~= (place == 0) then
+        widget.Enabled = true
+        page("WAITING FOR STUDIO")
+        row("Waiting for both experience and place IDs. Setup will refresh automatically.")
+        row("Cancel",close)
+        return
+    end
+    local ok, message = pcall(show,not manual)
+    if not ok then
+        warn("[DevFlow] Setup failed: "..tostring(message))
+        widget.Enabled = true
+        problem(message)
+        return
+    end
+    print("[DevFlow] Setup ready:", if universe == 0 then "local" else "cloud", "visible:", widget.Enabled)
+end
+
+local function schedule()
+    if queued or unloaded then return end
+    queued = true
+    task.defer(function()
+        queued = false
+        refresh(false)
+    end)
+end
 local click = toggle.Click:Connect(function()
-    if widget.Enabled then close() else show(false) end
+    if widget.Enabled then close() else refresh(true) end
 end)
-plugin.Unloading:Once(function() click:Disconnect() end)
-task.defer(function()
-    if not game:IsLoaded() then game.Loaded:Wait() end
-    show(true)
+local universeChanged = game:GetPropertyChangedSignal("GameId"):Connect(schedule)
+local placeChanged = game:GetPropertyChangedSignal("PlaceId"):Connect(schedule)
+plugin.Unloading:Once(function()
+    unloaded = true
+    click:Disconnect()
+    universeChanged:Disconnect()
+    placeChanged:Disconnect()
 end)
+schedule()

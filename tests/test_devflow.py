@@ -39,6 +39,37 @@ class DevFlow(unittest.TestCase):
         tool.sync(self.root,101,202,{**snap,"version":"1.0.1"},key)
         self.assertEqual(json.loads((self.root / ".devflow/history" / (key+".json")).read_bytes()), snap)
 
+    def test_local_resume_and_confirmed_move(self):
+        source = tool.local_workspace(self.root)
+        other = tool.local_workspace(self.root)
+        self.assertNotEqual(source, other)
+        self.assertEqual(tool.local_workspace(self.root, source.name), source)
+        (source / "HANDOVER.md").write_text("keep local")
+        dest = self.root / "projects/101/places/202"
+        preview = tool.migrate(self.root, source.name, 101, 202, None)
+        token = preview.split()[-1]
+        self.assertFalse(dest.exists())
+        for uid, pid, approval in [(101, 203, token), (0, 0, token), (101, 202, "yes")]:
+            with self.assertRaises(ValueError):
+                tool.migrate(self.root, source.name, uid, pid, approval)
+        self.assertTrue(source.exists())
+        tool.migrate(self.root, source.name, 101, 202, token)
+        self.assertFalse(source.exists())
+        self.assertEqual((dest / "HANDOVER.md").read_text(), "keep local")
+        self.assertEqual(tool.install(dest, True), 0)
+        with self.assertRaises(ValueError):
+            tool.migrate(self.root, other.name, 101, 202, f"{other.name}:101:202")
+        self.assertTrue(other.exists())
+
+    def test_local_identity_checks(self):
+        source = tool.local_workspace(self.root)
+        for bad in ("../local", "", "0"*32):
+            with self.assertRaises(ValueError):
+                tool.local_workspace(self.root, bad)
+        (source / ".devflow/local.json").write_text("{}")
+        with self.assertRaises(ValueError):
+            tool.migrate(self.root, source.name, 101, 202, None)
+
     def test_input_validation(self):
         for uid in (0, -1, 2**53, True, "1"):
             with self.assertRaises(ValueError):
@@ -58,6 +89,14 @@ class DevFlow(unittest.TestCase):
         script = self.root.parent / "test.luau"
         script.write_text(mock.replace("-- INSERT_PROJECT",module),encoding="utf-8")
         subprocess.run(["luau",str(script)],check=True)
+
+    @unittest.skipUnless(shutil.which("luau"), "install Luau CLI for startup test")
+    def test_edit_startup_without_loaded_event(self):
+        plugin = (tool.ROOT / "studio-plugin/src/init.server.luau").read_text(encoding="utf-8")
+        fixture = (tool.ROOT / "tests/startup.luau").read_text(encoding="utf-8")
+        script = self.root.parent / "startup.luau"
+        script.write_text(fixture.replace("-- INSERT_PLUGIN", plugin), encoding="utf-8")
+        subprocess.run(["luau", str(script)], check=True, timeout=10)
 
     @unittest.skipUnless(shutil.which("luau-compile"), "install Luau CLI for compile checks")
     def test_compile_plugin_and_commands(self):

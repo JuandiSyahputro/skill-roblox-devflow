@@ -42,6 +42,10 @@ function Project.bump(current, kind)
     return string.format("%d.%d.%d", a,b,c)
 end
 
+function Project.isLocal(universe, place)
+    return universe == 0 and place == 0
+end
+
 function Project.inspect(storage, universe, place)
     assert(universe > 0 and place > 0, "Save the place to Roblox first, then reopen DevFlow.")
     local root = unique(storage, "DevFlow")

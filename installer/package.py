@@ -24,7 +24,7 @@ def build():
                      "SKILL.md", "INSTALL.md", "AGENTS.md", "bootstrap/install.py", "bootstrap/fetch.py",
                      "docs/configuration.md", "docs/validation.md", "examples/release.json",
                      "studio-plugin/src/init.server.luau", "default.project.json", "installer/package.py",
-                     "tests/test_devflow.py", "tests/project.luau", "tests/test_bootstrap.py"]:
+                     "tests/test_devflow.py", "tests/project.luau", "tests/startup.luau", "tests/test_bootstrap.py"]:
             bundle.write(ROOT / name, name)
     with ZipFile(archive) as bundle:
         if bundle.testzip():

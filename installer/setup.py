@@ -9,11 +9,12 @@ import re
 import shutil
 import sys
 import tempfile
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "1.1.0"
+VERSION = "1.2.1"
 
 
 def default_home():
@@ -206,15 +207,75 @@ assert(Project.inspect(storage, game.GameId, game.PlaceId) == root)
 return http:JSONEncode(Project.record(root, request, id, username, os.date("!%Y-%m-%dT%H:%M:%SZ")))"""
 
 
+def local_workspace(home, local_id=None):
+    if local_id is None:
+        local_id = uuid.uuid4().hex
+        root = check_path(home / "local" / local_id)
+        root.mkdir(parents=True, exist_ok=False)
+        install(root)
+        write(root / ".devflow/local.json", encode({"localId": local_id}), None)
+        write(root / "HANDOVER.md", b"# Local DevFlow notes\n", None)
+    else:
+        if not re.fullmatch("[0-9a-f]{32}", local_id):
+            raise ValueError("Invalid local workspace ID")
+        root = check_path(home / "local" / local_id)
+        if read(root / ".devflow/local.json") != encode({"localId": local_id}):
+            raise ValueError("Local workspace missing, moved or mismatched")
+    install(root, True)
+    return root
+
+
+def migrate(home, local_id, universe, place, confirmation):
+    check_ids(universe, place)
+    if not local_id:
+        raise ValueError("Specify the original --local-id")
+    source = local_workspace(home, local_id)
+    target = check_path(home / "projects" / str(universe) / "places" / str(place))
+    if target.exists() or read(source / ".devflow/context.json") is not None:
+        raise ValueError("Workspace conflict: reconcile manually")
+    token = f"{local_id}:{universe}:{place}"
+    if confirmation is None:
+        return f"Preview: {source} -> {target}\nAfter explicit approval use --confirm {token}"
+    if confirmation != token:
+        raise ValueError("Confirmation does not match source and destination")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock = source / ".devflow.lock"
+    lock.open("x").close()
+    try:
+        # Move the complete tree on the same filesystem, never merge or delete on failure.
+        if target.exists():
+            raise ValueError("Destination already exists")
+        source.rename(target)
+        lock = target / ".devflow.lock"
+    finally:
+        lock.unlink()
+    return f"Migrated {local_id} to {target}. Reopen this folder and run check."
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "install", "check", "snapshot", "sync", "record"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "install", "check", "snapshot", "sync", "record"])
+    parser.add_argument("--local-id", help="Resume or migrate an existing local workspace")
+    parser.add_argument("--confirm", help="Exact migration preview token after approval")
     parser.add_argument("--universe", type=int)
     parser.add_argument("--place", type=int)
     parser.add_argument("--home", type=Path, help="DevFlow storage root")
     parser.add_argument("--input", type=Path, help="Read JSON from this file instead of stdin")
     parser.add_argument("--base", help="Snapshot hash from check, or empty")
     args = parser.parse_args()
+    if args.confirm is not None and args.command != "migrate":
+        parser.error("--confirm is only valid for migrate")
+    if args.local_id is not None and args.command not in ("local", "migrate"):
+        parser.error("Local workspaces cannot use cloud commands")
+    if args.command in ("local", "migrate"):
+        home = Path(os.path.abspath(args.home or default_home()))
+        if args.command == "local":
+            if args.universe is not None or args.place is not None:
+                parser.error("Local mode does not accept cloud IDs")
+            print("Local workspace:", local_workspace(home, args.local_id))
+        else:
+            print(migrate(home, args.local_id, args.universe, args.place, args.confirm))
+        return
     if args.command == "doctor":
         print(encode(diagnose()).decode())
         return

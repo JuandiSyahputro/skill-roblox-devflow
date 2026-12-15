@@ -1,6 +1,6 @@
 # Configuration and migration
 
-`ServerStorage.DevFlow` belongs to one `(UniverseId, PlaceId)` pair. IDs are numeric attributes. `SchemaVersion` is 1. `Environment` is SINGLE, ALPHA, BETA or PRODUCTION. Never select a target by display name. A place with zero IDs must be saved to Roblox first. This is a per-place system; it does not replicate history between places.
+`ServerStorage.DevFlow` belongs to one `(UniverseId, PlaceId)` pair. IDs are numeric attributes. `SchemaVersion` is 1. `Environment` is SINGLE, ALPHA, BETA or PRODUCTION. Never select a target by display name. Local `0/0` places use private `local/<uuid>` workspaces until [confirmed migration](../skills/roblox-devflow/references/device.md#after-cloud-registration). Shared configuration requires two positive IDs. History is independent per place.
 
 ```text
 DevFlow  [CurrentVersion = 0.0.0]
