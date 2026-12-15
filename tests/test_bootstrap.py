@@ -1,0 +1,136 @@
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+from bootstrap import fetch, install
+
+
+class Bootstrap(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.plugins = self.home / "Studio Plugins"
+        self.plugins.mkdir()
+        self.folder = self.home / ".agents/skills/roblox-devflow"
+
+    def run_action(self, command, **kwargs):
+        return install.manage(self.home, command, "opencode", self.plugins, **kwargs)
+
+    def test_user_lifecycle(self):
+        self.run_action("install", dry_run=True)
+        self.assertFalse(self.folder.exists())
+        self.assertFalse(list(self.plugins.iterdir()))
+        self.run_action("install")
+        self.assertEqual(self.run_action("install")["filesChangedOrPlanned"], 0)
+        self.run_action("verify")
+        missing = self.folder / "SKILL.md"
+        missing.unlink()
+        with self.assertRaises(ValueError):
+            self.run_action("verify")
+        self.assertEqual(self.run_action("repair")["filesChangedOrPlanned"], 1)
+        extra = self.folder / "personal.txt"
+        extra.write_text("keep me")
+        # The installed skill can independently initialize a separate place.
+        home = self.home / "data"
+        args = [sys.executable, "-B", str(self.folder / "installer/setup.py"), "install",
+                "--home", str(home), "--universe", "101", "--place", "202"]
+        subprocess.run(args, check=True, capture_output=True)
+        self.run_action("uninstall")
+        self.assertTrue((home / "projects/101/places/202/AGENTS.md").exists())
+        self.assertEqual(extra.read_text(), "keep me")
+        self.assertFalse(missing.exists())
+        self.assertFalse((self.plugins / install.MODEL).exists())
+
+    def test_upgrade_preserves_edits_and_refuses_downgrade(self):
+        self.run_action("install")
+        receipt = self.home / ".roblox-devflow/installation.json"
+        state = json.loads(receipt.read_bytes())
+        state["version"] = "1.0.0"
+        receipt.write_bytes(install.device.encode(state))
+        self.run_action("update")
+        self.assertEqual(json.loads(receipt.read_bytes())["version"], install.device.VERSION)
+        custom = self.folder / "references/workflow.md"
+        custom.write_text("edited locally")
+        for command in ("update", "uninstall", "repair"):
+            with self.assertRaisesRegex(ValueError, "modified"):
+                self.run_action(command)
+        self.assertEqual(custom.read_text(), "edited locally")
+        state["version"] = "999.0.0"
+        receipt.write_bytes(install.device.encode(state))
+        with self.assertRaisesRegex(ValueError, "downgrade"):
+            self.run_action("update")
+
+    def test_other_plugin_and_unmanaged_files_are_preserved(self):
+        old = self.plugins / "RobloxDevFlow.rbxm"
+        old.write_bytes(b"manual")
+        with self.assertRaisesRegex(ValueError, "Another plugin"):
+            self.run_action("install")
+        self.assertFalse(self.folder.exists())
+        old.unlink()
+        unknown = self.plugins / install.MODEL
+        unknown.write_bytes(b"manual")
+        with self.assertRaisesRegex(ValueError, "Unmanaged"):
+            self.run_action("install")
+        self.assertFalse(self.folder.exists())
+
+    def test_rollback(self):
+        original = install.device.write
+        def fail_plugin(path, new, old):
+            if path.name == install.MODEL:
+                raise PermissionError("test failure")
+            original(path, new, old)
+        with patch.object(install.device, "write", fail_plugin), self.assertRaises(PermissionError):
+            self.run_action("install")
+        self.assertFalse((self.folder / "SKILL.md").exists())
+        self.assertFalse((self.home / ".roblox-devflow/installation.json").exists())
+
+    def test_detection_and_adapters(self):
+        self.assertEqual(install.detect({"CLAUDECODE":"1"}), "claude")
+        self.assertEqual(install.detect({}), "generic")
+        self.assertEqual(install.plugin_dir(self.home, "Windows", {"LOCALAPPDATA":str(self.home)}),
+                         self.home / "Roblox/Plugins")
+        with patch.object(install, "plugin_dir", return_value=None):
+            status = install.manage(self.home, "install", "claude")
+        self.assertTrue(status["notices"])
+        self.assertTrue((self.home / ".claude/skills/roblox-devflow/SKILL.md").is_file())
+        self.run_action("install")
+        self.assertTrue((self.folder / "SKILL.md").is_file())
+        self.run_action("verify")
+
+    def test_plugin_source_round_trip(self):
+        root = ET.fromstring(install.model())
+        for path, kind, file in (("Item", "Script", "init.server.luau"),
+                                 ("Item/Item", "ModuleScript", "Project.luau")):
+            node = root.find(path)
+            self.assertEqual(node.get("class"), kind)
+            self.assertEqual(node.find("Properties/string[@name='Source']").text,
+                             (install.ROOT / "studio-plugin/src" / file).read_text(encoding="utf-8"))
+
+    def test_release_fetch_is_data_only(self):
+        repo = "https://github.com/example/roblox-devflow-skill"
+        for bad, pin in ((False, None), (False, "0"*64), (True, None)):
+            archive = io.BytesIO()
+            with ZipFile(archive, "w") as bundle:
+                bundle.writestr("bootstrap/install.py", "raise Exception('not for execution')")
+                if bad:
+                    bundle.writestr("../outside", "bad")
+            body = archive.getvalue()
+            data = {"tag_name":"v1.1.0", "assets":[{
+                "name":"roblox-devflow-skill-1.1.0.zip", "digest":"sha256:" + install.device.sha(body)}]}
+            target = self.home / ("bad" if bad or pin else "valid")
+            with patch.object(fetch, "download", side_effect=[json.dumps(data), body]):
+                if bad or pin:
+                    with self.assertRaises(ValueError):
+                        fetch.fetch(repo, target, pin)
+                    self.assertFalse(target.exists())
+                else:
+                    fetch.fetch(repo, target)
+                    self.assertTrue((target / "bootstrap/install.py").exists())

@@ -1,0 +1,38 @@
+"""Build the Studio model and an allowlisted portable distribution."""
+import json
+from pathlib import Path
+import subprocess
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from setup import ROOT, VERSION, SKILL, files, sha
+
+
+def build():
+    out = ROOT / "dist"
+    out.mkdir(exist_ok=True)
+    manifest = json.loads((ROOT / SKILL / "manifest.json").read_bytes())
+    if manifest["version"] != VERSION:
+        raise ValueError("Installer and skill versions differ")
+    for name, expected in manifest["sha256"].items():
+        if sha((ROOT / name).read_bytes()) != expected:
+            raise ValueError(f"Review helper checksum: {name}")
+    model = "dist/RobloxDevFlow.rbxm"
+    subprocess.run(["rojo", "build", "-o", model], cwd=ROOT, check=True)
+    archive = out / f"roblox-devflow-skill-{VERSION}.zip"
+    with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
+        for name in [*files(), model, "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md",
+                     "SKILL.md", "INSTALL.md", "AGENTS.md", "bootstrap/install.py", "bootstrap/fetch.py",
+                     "docs/configuration.md", "docs/validation.md", "examples/release.json",
+                     "studio-plugin/src/init.server.luau", "default.project.json", "installer/package.py",
+                     "tests/test_devflow.py", "tests/project.luau", "tests/test_bootstrap.py"]:
+            bundle.write(ROOT / name, name)
+    with ZipFile(archive) as bundle:
+        if bundle.testzip():
+            raise ValueError("Invalid ZIP")
+    checksum = f"{sha(archive.read_bytes())}  {archive.name}\n"
+    Path(str(archive) + ".sha256").write_text(checksum, encoding="ascii")
+    print(checksum.strip())
+
+
+if __name__ == "__main__":
+    build()

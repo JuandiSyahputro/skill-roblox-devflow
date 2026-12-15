@@ -1,0 +1,10 @@
+{
+  "name": "roblox-devflow",
+  "version": "1.1.0",
+  "schema": 1,
+  "sha256": {
+    "automation/macos/Commit.applescript": "381aac0697b0fafb4ffceaf419d9876e17b07c43d309105ade118f905fabec29",
+    "automation/windows/Commit.ps1": "7125af75d0a328edac921be0a7c08e889ecce32e23f4417b8c7495bb130c748e",
+    "automation/windows/Test-Commit.ps1": "be0b95240c56db036bb647c5ee1e2ca5fcb32317cc264ac81e80e4ea00b04901"
+  }
+}

@@ -1,0 +1,80 @@
+-- Minimal non-replicating tree for running the production module under the Luau CLI.
+local methods = {}
+local Instance = {}
+function Instance.new(class)
+    return setmetatable({_class=class, _attrs={}, _children={}}, {
+        __index = function(self, key)
+            if methods[key] then return methods[key] end
+            for _, child in self._children do
+                if child.Name == key then return child end
+            end
+        end,
+        __newindex = function(self, key, value)
+            if key == "Parent" and value then table.insert(value._children,self) end
+            rawset(self,key,value)
+        end,
+    })
+end
+function methods:IsA(class) return class == self._class end
+function methods:GetChildren() return self._children end
+function methods:GetAttributes() return self._attrs end
+function methods:GetAttribute(key) return self._attrs[key] end
+function methods:SetAttribute(key,value) self._attrs[key] = value end
+function methods:GetDescendants()
+    local all = {}
+    for _,child in self._children do
+        table.insert(all,child)
+        for _,desc in child:GetDescendants() do table.insert(all,desc) end
+    end
+    return all
+end
+local Project = (function()
+-- INSERT_PROJECT
+end)()
+
+local storage = Instance.new("Folder")
+assert(not pcall(Project.create,storage,0,202,"ALPHA",false))
+local root = Project.create(storage,101,202,"ALPHA",false)
+assert(not pcall(Project.create,storage,101,202,"ALPHA",false))
+assert(not pcall(Project.inspect,storage,101,203))
+assert(Project.inspect(storage,101,202) == root)
+assert(Project.bump("1.2.3","patch") == "1.2.4")
+assert(Project.bump("1.2.3","minor") == "1.3.0")
+assert(Project.bump("1.2.3","major") == "2.0.0")
+assert(not pcall(Project.bump,"1.02.3","patch"))
+local req = {universe=101, place=202, environment="ALPHA", base="0.0.0", kind="minor",
+    previousHandover="", handover="First", summary=string.rep("Long title ",10), details="tested"}
+assert(not pcall(Project.record,root,req,303,"Example","UTC"))
+req.verified = true
+local first = Project.record(root,req,303,"Example","UTC")
+assert(#first.title<=48 and first.autoSave and first.version=="0.1.0")
+assert(not pcall(Project.record,root,req,303,"Example","UTC"))
+req.base = first.version
+assert(not pcall(Project.record,root,req,303,"Example","UTC"))
+req.previousHandover = "First"
+assert(not pcall(Project.record,root,req,304,"Example","UTC"))
+Project.record(root,req,303,"Renamed","UTC")
+assert(#root.Changelog:GetChildren()==1 and #root.Changelog.User_Renamed:GetChildren()==2)
+assert(root.Versions["v0.1.0"].SourceEntry.Value.Parent == root.Changelog.User_Renamed)
+assert(Project.snapshot(root).version=="0.2.0")
+local prod = Project.create(Instance.new("Folder"),101,204,"PRODUCTION",false)
+assert(not prod.Configuration:GetAttribute("AutoCommitScripts"))
+prod.Configuration:SetAttribute("AutoSaveWithNotes",true)
+req.place,req.environment,req.base,req.previousHandover = 204,"PRODUCTION","0.0.0",""
+assert(not Project.record(prod,req,303,"Example","UTC").autoSave)
+
+local old = Instance.new("Folder")
+local function folder(parent,name)
+    local child = Instance.new("Folder")
+    child.Name,child.Parent = name,parent
+    return child
+end
+local legacy = folder(folder(folder(old,"AI"),"Environments"),"BETA")
+legacy:SetAttribute("UniverseId",101)
+legacy:SetAttribute("PlaceId",202)
+legacy:SetAttribute("CurrentVersion","2.4.1")
+assert(not pcall(Project.create,old,101,202,"BETA",false))
+local adopted = Project.create(old,101,202,"BETA",true)
+assert(adopted.LegacyProfile.Value==legacy and adopted:GetAttribute("CurrentVersion")=="2.4.1")
+assert(not adopted.Configuration:GetAttribute("AutoCommitScripts"))
+print("PASS: project setup, isolation, versions, conflict, identity, production and migration")

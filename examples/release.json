@@ -1,0 +1,13 @@
+{
+  "universe": 101,
+  "place": 202,
+  "developer": 303,
+  "environment": "ALPHA",
+  "base": "0.0.0",
+  "kind": "minor",
+  "summary": "Queue countdown",
+  "details": "Example only: QueueController displays remaining time. Tested with two clients. Mobile layout untested.",
+  "previousHandover": "",
+  "handover": "Queue countdown implemented. Verify the narrow layout next.",
+  "verified": false
+}
