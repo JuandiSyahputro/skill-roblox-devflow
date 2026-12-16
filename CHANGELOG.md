@@ -12,6 +12,12 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.6.0 — Smart Task Completion
+
+- Review task-owned changes and test results in agent chat. Choose commit, version, both, review or keep as applicable.
+- Track new, modified and deleted files with or without Git. Store local version history separately and preserve unrelated staged files.
+- Studio `record` now previews first. Provide the reviewed scope digest and confirm the preview after verifying shared changes. Existing promotion approvals are unchanged.
+
 ## 2.5.0 — Smart Updater and guided setup
 
 - Check stable releases daily or on demand, read the changelog and choose when to install. Use the paired companion or `bootstrap/update.py` to verify the download, back up managed files and refresh workspaces.

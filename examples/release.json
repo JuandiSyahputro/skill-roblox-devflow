@@ -19,5 +19,6 @@
   "details": "Example only: QueueController displays remaining time. Tested with two clients. Mobile layout untested.",
   "previousHandover": "",
   "handover": "Queue countdown implemented. Verify the narrow layout next.",
+  "scopeDigest": "REPLACE_WITH_REVIEWED_TASK_DIFF_SHA256",
   "verified": false
 }

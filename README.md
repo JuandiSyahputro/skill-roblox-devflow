@@ -205,7 +205,23 @@ Add a countdown to the lobby. Show me what changed and how you tested it.
 Wait for my approval before committing.
 ```
 
-If you use **Team Create drafts**, your agent can suggest a commit message and version. **Review Changes** shows the differences, **Keep Draft** leaves the work uncommitted, and **AutoCommit** approves sharing the reviewed drafts when enabled. After verifying the shared changes, Skill Roblox DevFlow records the version and saves with notes if your settings allow it.
+## Finish a development task
+
+With the v2.6 skill active, your agent should ask what to do after a successful change. The prompt appears in the **agent chat**. It lists the files or Studio objects that changed, test results, a message and a suggested version. For example:
+
+> Added `Rewards.luau` and updated `Main.luau`. Reward tests passed.
+>
+> **Proposed:** `feat: Add daily rewards` · `1.2.3 → 1.3.0`
+>
+> **Commit & version**, **Commit only**, **Review changes**, **Change version**, or **Keep changes**?
+
+Choose **Review changes** to inspect the diff. **Keep changes** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
+
+- **Studio:** Pending drafts must be committed and verified before versioning. For already shared changes the agent asks about versioning directly. Production commits and saves remain manual.
+- **Local files and Rojo:** The helper tracks additions, edits and deletions. **Auto-Version only** records a private local checkpoint without Git. In Git projects the agent can also commit just the approved files. No automatic push or tag.
+- **Hybrid:** Studio and local files have separate approvals and histories.
+
+This relies on the agent loading and following the [task workflow](skills/skill-roblox-devflow/references/workflow.md#task-completion) before editing. It is not a background file watcher. Refresh existing managed workspaces and start a new agent session after updating.
 
 ## Troubleshooting
 

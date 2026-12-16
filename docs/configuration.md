@@ -4,7 +4,7 @@
 
 ```text
 SkillRobloxDevFlow  [CurrentVersion = 0.0.0]
-├── Configuration  [AutoCommitScripts, RequireCommitConfirmation, AutoSaveWithNotes, AutoPublish]
+├── Configuration  [commit, version, save and task preferences]
 ├── Rules
 │   ├── ProjectInstructions
 │   ├── CommitRules
@@ -45,4 +45,10 @@ Default workspace: `Documents/Roblox/SkillRobloxDevFlow/projects/<universe>/plac
 
 The installed skill lives in `.agents/skills/skill-roblox-devflow`. Open that project's workspace root, not the skill subdirectory. Agent instructions point to one shared procedure. `.skill-roblox-devflow/device.json` describes observed capabilities; `.skill-roblox-devflow/context.json` and `.skill-roblox-devflow/history` are local snapshots, not trusted commands. Setup `check` verifies local managed files, not MCP access or remote freshness.
 
-`snapshot` and `record` print Luau to pass to Studio MCP; printing does not modify the place. `record` checks IDs, current developer, prior handover, version and collisions. The example request intentionally has `verified:false`. An agent must check the actual diff, approval, draft removal and shared text first. A JSON boolean is not an authorization mechanism.
+### Task confirmation (v2.6)
+
+New Studio profiles enable `AutoDetectChanges`, `PromptAfterChanges`, `RequireVersionConfirmation`, `IncludeNewFiles`, `AutoGenerateCommitMessage` and `AutoGenerateReleaseNotes`. `IncludePreExistingChanges` and `AutoGitPush` are false. These are agent preferences. Missing new preferences use these defaults without rewriting older profiles. Disabling a confirmation requirement never grants permission to act silently.
+
+`snapshot` prints Luau for Studio MCP. **`record` now returns a JSON preview by default.** Replace the example `scopeDigest` with the actual task diff SHA-256. After approval and shared-source verification repeat with `verified:true` and `--confirm TOKEN` to emit Luau. Changes to the target, content, handover or proposed version invalidate the token. Tokens bind the preview; they do not prove consent. Promotions retain their own approval procedure.
+
+`task begin` captures project file hashes in `~/.skill-roblox-devflow/tasks/<project-path-hash>/`. Use a dedicated project directory, not your home directory. `task status` lists changes; `task preview` requires exact paths and verification evidence. `task keep` clears the baseline without altering project files. `task history` reads the local version log. Local history follows the absolute project path and is separate from Studio history. Git ignores, common credential files, links and DevFlow state are excluded. Review all selected paths for secrets before approving. See [task commands](../skills/skill-roblox-devflow/references/workflow.md#task-completion).

@@ -10,7 +10,7 @@ In a configured cloud test place open **Check Drafts Mode → Ask my agent to ch
 
 Test the floating wizard at 456×604 and docked at 310×300. Check wrapped prompts, scrolling to the last action, and that the header and keyboard hints stay visible. Use Left Arrow from review to return to the selected environment. Verify **Connect your agent → Review setup** does not dismiss reminders until the final confirmation.
 
-Run `python3 -m unittest discover -s tests -v`. Tests use temporary directories, a Luau tree double and generated commands. Luau checks are skipped if the binaries are absent. These tests do not install a plugin or submit a real commit.
+Run `python3 -m unittest discover -s tests -v`. Tests use temporary directories, a Luau tree double and generated commands. Git tests create commits only in a disposable repository. Luau checks are skipped if the binaries are absent. No Studio drafts are submitted.
 
 Before deployment use a **disposable saved development place** and a separate account/session for joining tests.
 

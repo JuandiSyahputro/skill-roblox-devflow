@@ -1,7 +1,9 @@
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -13,6 +15,73 @@ class SkillRobloxDevFlow(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve() / "Workspace with spaces"
+
+    def task(self, *args, fail=False):
+        env = dict(os.environ, HOME=str(self.root.parent), USERPROFILE=str(self.root.parent),
+                   GIT_CONFIG_NOSYSTEM="1")
+        result = subprocess.run([sys.executable,"-B",str(tool.ROOT/"installer/setup.py"),
+                                 "task",*args],cwd=self.root,env=env,capture_output=True)
+        self.assertEqual(result.returncode != 0,fail,result.stderr)
+        return result.stderr if fail else json.loads(result.stdout)
+
+    def test_local_task_confirmation(self):
+        self.root.mkdir()
+        source = self.root/"Main.luau"
+        source.write_text("before")
+        self.task("begin","--base","1.2.3")
+        self.assertFalse(self.task("status")["changes"])
+        source.write_text("after")
+        (self.root/".env").write_text("secret")
+        self.assertEqual(self.task("status")["changes"],{"Main.luau":"modified"})
+        args = ["preview","--path","Main.luau","--kind","minor","--action","version",
+                "--summary","Add timer","--tests","Timer test passed"]
+        self.task(*args,fail=True)
+        args.append("--passed")
+        preview = self.task(*args)
+        self.assertEqual(preview["version"],"1.3.0")
+        self.assertEqual(self.task("history"),[])
+        source.write_text("changed again")
+        self.task(*args,"--confirm",preview["confirmation"],fail=True)
+        token = self.task(*args)["confirmation"]
+        self.task(*args,"--kind","major","--confirm",token,fail=True)
+        self.task(*args,"--confirm",token)
+        self.task(*args,"--confirm",token,fail=True)
+        self.assertEqual(self.task("begin")["base"],"1.3.0")
+        self.task("keep")
+        self.assertEqual(len(self.task("history")),1)
+
+    @unittest.skipUnless(shutil.which("git"),"Git unavailable")
+    def test_git_task_isolates_other_work(self):
+        self.root.mkdir()
+        def git(*args):
+            return tool.git(self.root,*args)
+        git("init")
+        git("config","user.name","Example")
+        git("config","user.email","test@example.invalid")
+        git("config","core.autocrlf","false")
+        for name in ("pending","remove","untouched"):
+            (self.root/name).write_text("initial")
+        git("add",".")
+        git("commit","-m","initial")
+        (self.root/"pending").write_text("staged")
+        git("add","pending")
+        (self.root/"other").write_text("already untracked")
+        self.task("begin")
+        (self.root/"other").write_text("changed too")
+        (self.root/"remove").unlink()
+        (self.root/"new file.luau").write_text("return true")
+        (self.root/"untouched").write_text("different task")
+        self.assertIn("other",self.task("status")["excluded"])
+        args = ["preview","--path","remove","--path","new file.luau","--action","both",
+                "--kind","patch","--tests","passed","--passed","--summary","Replace old script"]
+        self.task(*args,"--path","other",fail=True)
+        token = self.task(*args)["confirmation"]
+        self.task(*args,"--action","commit","--confirm",token,fail=True)
+        result = self.task(*args,"--confirm",token)
+        self.assertEqual(git("rev-parse","HEAD").strip(),result["commit"])
+        self.assertEqual(git("diff","--cached","--name-only").strip(),"pending")
+        self.assertEqual(git("show","HEAD:untouched"),"initial")
+        self.assertEqual(self.task("history")[0]["version"],"0.0.1")
 
     def test_install_repair_and_local_changes(self):
         self.assertGreater(tool.install(self.root), 0)
@@ -256,8 +325,15 @@ class SkillRobloxDevFlow(unittest.TestCase):
         request = json.loads((tool.ROOT / "examples/release.json").read_bytes())
         with self.assertRaises(ValueError):
             tool.studio_command(101,202,request)
-        request.update(verified=True, summary='test "]]\nerror("bad") --')
-        code = tool.studio_command(101,202,request)
+        request.update(scopeDigest="a"*64, summary='test "]]\nerror("bad") --')
+        preview = json.loads(tool.studio_command(101,202,request))
+        self.assertEqual(preview["version"],"0.1.0")
+        with self.assertRaises(ValueError):
+            tool.studio_command(101,202,request,confirm=preview["confirmation"])
+        request["verified"] = True
+        with self.assertRaises(ValueError):
+            tool.studio_command(101,202,dict(request,scopeDigest="b"*64),confirm=preview["confirmation"])
+        code = tool.studio_command(101,202,request,confirm=preview["confirmation"])
         literal = code.split("local request = http:JSONDecode(")[1].splitlines()[0][:-1]
         decoded = json.loads(json.loads(literal))
         self.assertEqual(decoded["summary"], request["summary"])
@@ -286,10 +362,11 @@ class SkillRobloxDevFlow(unittest.TestCase):
     @unittest.skipUnless(shutil.which("luau-compile"), "install Luau CLI for compile checks")
     def test_compile_plugin_and_commands(self):
         request = json.loads((tool.ROOT / "examples/release.json").read_bytes())
-        request.update(verified=True,details='Bukti: "berhasil" \\n 🏁')
+        request.update(verified=True,scopeDigest="a"*64,details='Bukti: "berhasil" \\n 🏁')
         paths = list((tool.ROOT / "studio-plugin/src").glob("*.luau"))
         for name, data in (("record",request),("snapshot",None),("history",None)):
             path = self.root.parent / (name+".luau")
-            path.write_text(tool.studio_command(101,202,data,history=name=="history"),encoding="utf-8")
+            token = json.loads(tool.studio_command(101,202,data))["confirmation"] if data else None
+            path.write_text(tool.studio_command(101,202,data,history=name=="history",confirm=token),encoding="utf-8")
             paths.append(path)
         subprocess.run(["luau-compile","--null",*paths],check=True)

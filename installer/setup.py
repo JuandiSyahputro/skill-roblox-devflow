@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -19,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 
 def default_home():
@@ -205,7 +206,7 @@ local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Sk
 """
 
 
-def studio_command(universe, place, release=None, history=False):
+def studio_command(universe, place, release=None, history=False, confirm=None):
     """Generate reviewed Luau; data is encoded, never interpreted as code."""
     header = studio_header(universe, place)
     if history:
@@ -215,8 +216,10 @@ result.placeVersion = game.PlaceVersion
 return http:JSONEncode(result)"""
     if release is None:
         return header + "return http:JSONEncode(Project.snapshot(root))"
-    if "promotion" in release or release["verified"] is not True or release["environment"] not in PROFILES:
-        raise ValueError("Verify shared work before recording")
+    if "promotion" in release or release["environment"] not in PROFILES:
+        raise ValueError("Invalid ordinary release")
+    if not re.fullmatch("[0-9a-f]{64}", release.get("scopeDigest","")):
+        raise ValueError("Supply the SHA-256 of the reviewed task diff")
     if release["kind"] not in ("patch", "minor", "major"):
         raise ValueError("Invalid release type")
     semver(release["base"])
@@ -241,6 +244,18 @@ return http:JSONEncode(result)"""
     release = dict(release, changeRecord=record, noteTopic=notes["topic"],
                    description=notes["description"], language=language)
     release.pop("changes", None)
+    # The exact proposed record can be reviewed before draft submission.
+    # Only the verification result may change between preview and recording.
+    approval = sha(encode(dict(release, verified=False)))
+    if confirm is None:
+        return encode({"confirmation":approval, "base":release["base"],
+                       "version":bumped(release["base"], release["kind"]),
+                       "environment":release["environment"], "summary":release["summary"],
+                       "details":release["details"], "description":notes["description"],
+                       "scopeDigest":release["scopeDigest"]}).decode()
+    if confirm != approval or release.get("verified") is not True:
+        raise ValueError("Verify shared changes and confirm the exact release preview")
+    release["versionApproval"] = approval
     return write_command(header, release)
 
 
@@ -359,7 +374,198 @@ def upgrade_workspace(source, target, confirmation=None):
     return f"Verified workspace: {target}. Original retained at {source}."
 
 
+def bumped(base, kind):
+    parts = list(semver(base))
+    index = ("major", "minor", "patch").index(kind)
+    parts[index] += 1
+    parts[index+1:] = [0] * (2-index)
+    result = ".".join(map(str, parts))
+    semver(result)
+    return result
+
+
+# Keep the task commands in the installer distributed by the v2.5 updater.
+def git(root, *args, optional=False):
+    if any(os.environ.get(k) for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
+        raise ValueError("Use the project's normal Git worktree and index")
+    result = subprocess.run(["git", "--literal-pathspecs", *args], cwd=root,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode and not optional:
+        raise ValueError(result.stderr.decode(errors="replace") or "Git command failed")
+    return result.stdout.decode("utf-8") if not result.returncode else ""
+
+
+def task_snapshot(root):
+    """Fingerprint regular project files; keep source and credentials out of task state."""
+    project = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
+    if project and project != root:
+        raise ValueError("Start at the Git worktree root")
+    files, dirty, identity = {}, set(), None
+    if project:
+        branch = git(root, "symbolic-ref", "-q", "HEAD", optional=True).strip()
+        head = git(root, "rev-parse", "--verify", "--quiet", "HEAD", optional=True).strip()
+        identity = {"branch": branch, "head": head}
+        status = git(root, "status", "--porcelain=v1", "-z", "--no-renames", "-uall")
+        dirty = {line[3:] for line in status.split("\0") if line}
+        names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    else:
+        names = []
+        def fail(error):
+            raise error
+        for folder, dirs, children in os.walk(root, onerror=fail):
+            parent = Path(folder)
+            if parent != root and (parent / ".git").exists():
+                dirs.clear()
+                continue
+            dirs[:] = [d for d in dirs if d not in (".git", ".skill-roblox-devflow", ".venv",
+                       "__pycache__", "node_modules") and not (parent / d).is_symlink()]
+            for d in dirs:
+                check_path(parent / d)
+            names.extend((parent / f).relative_to(root).as_posix() for f in children)
+    for name in names:
+        path = root / name
+        if (not name or ".skill-roblox-devflow" in Path(name).parts or path.is_symlink()
+                or path.name.lower().startswith(".env") or path.suffix.lower() in (".pem",".key",".p12")
+                or path.name in ("id_rsa","id_ed25519","credentials.json") or not path.is_file()):
+            continue
+        digest = hashlib.sha256()
+        with check_path(path).open("rb") as stream:
+            for block in iter(lambda: stream.read(1024*1024), b""):
+                digest.update(block)
+        files[name] = [digest.hexdigest(), path.stat().st_mode & 0o111]
+    return {"files": files, "dirty": sorted(dirty), "git": identity}
+
+
+def task_commit(root, preview, reviewed):
+    identity = preview["git"]
+    if not identity or not identity["branch"]:
+        raise ValueError("Commit requires a Git branch")
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
+        if (root / git(root, "rev-parse", "--git-path", marker).strip()).exists():
+            raise ValueError("Finish the current Git operation first")
+    paths = list(preview["changes"])
+    if git(root, "diff", "--cached", "--name-only", "-z", "--", *paths):
+        raise ValueError("Selected files contain staged changes; review manually")
+    added = [p for p in paths if preview["changes"][p]=="added"]
+    if added:
+        git(root, "add", "--intent-to-add", "--", *added)
+    # --only keeps other staged files out of the commit and in the index.
+    git(root, "commit", "--only", "-m", preview["message"], "--", *paths)
+    commit = git(root, "rev-parse", "HEAD").strip()
+    actual = git(root, "diff-tree", "--root", "--no-commit-id", "--no-renames",
+                 "--name-only", "-r", "-z", commit).split("\0")
+    final = task_snapshot(root)
+    if (set(filter(None, actual)) != set(paths) or
+            any(final["files"].get(p) != reviewed[p] for p in paths) or
+            git(root, "show", "-s", "--format=%B", commit).strip() != preview["message"] or
+            git(root, "status", "--porcelain", "-z", "--", *paths) or
+            git(root, "show", "-s", "--format=%P", commit).strip() != identity["head"]):
+        raise ValueError(f"Inspect commit {commit}; verification failed. Do not retry.")
+    return commit
+
+
+def task_step(root, state, args):
+    baseline, history = state / "baseline.json", state / "history.json"
+    old = read(baseline)
+    prior = read(history)
+    records = json.loads(prior) if prior else []
+    if args.step == "history":
+        return records
+    if args.step == "begin":
+        if old:
+            raise ValueError("Active task found. Review it or use task keep first.")
+        base = records[-1]["version"] if records else args.base or "0.0.0"
+        semver(base)
+        if args.base and base != args.base:
+            raise ValueError("Local version changed")
+        start = dict(task_snapshot(root), task=uuid.uuid4().hex, base=base,
+                     history=sha(prior or b""), root=str(root))
+        write(baseline, encode(start), None)
+        return {"task": start["task"], "base": base, "git": start["git"], "excluded": start["dirty"]}
+    if not old:
+        raise ValueError("Run task begin before making changes")
+    start = json.loads(old)
+    if args.step == "keep":
+        baseline.unlink()
+        return {"kept": True}
+    now = task_snapshot(root)
+    if start["root"] != str(root) or start["git"] != now["git"] or start["history"] != sha(prior or b""):
+        raise ValueError("Project, Git HEAD or history changed. Review manually.")
+    before, after = start["files"], now["files"]
+    changed = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    blocked = changed.intersection(start["dirty"])
+    for p in changed:
+        if p not in after and ((root / p).exists() or (root / p).is_symlink()):
+            blocked.add(p)
+    eligible = changed - blocked
+    changes = {p: "added" if p not in before else "deleted" if p not in after else "modified"
+               for p in sorted(eligible)}
+    if args.step == "status":
+        return {"changes": changes, "excluded": sorted(blocked), "base": start["base"]}
+    selected = sorted(set(args.path))
+    if not selected or not set(selected) <= eligible:
+        raise ValueError("Select only non-empty task changes from status using --path")
+    if not args.summary or not args.summary.strip() or not args.tests or not args.tests.strip():
+        raise ValueError("Provide a summary and passing test evidence")
+    if not args.passed or not args.action or not args.kind:
+        raise ValueError("Require passing verification, action and release kind")
+    if args.action != "version" and (not now["git"] or not now["git"]["branch"]):
+        raise ValueError("Use version only outside a Git branch")
+    message = {"minor":"feat", "major":"feat!", "patch":"fix"}[args.kind] + ": " + args.summary.strip()
+    if len(message)>200 or not message.isprintable():
+        raise ValueError("Use a short single-line message")
+    preview = {"task":start["task"], "git":now["git"], "action":args.action, "tests":args.tests,
+               "changes":{p:changes[p] for p in selected}, "message":message, "base":start["base"],
+               "version":bumped(start["base"],args.kind) if args.action!="commit" else None,
+               "notes":"\n".join(f"{changes[p].capitalize()}: {p}" for p in selected)}
+    reviewed = {p:after.get(p) for p in selected}
+    token = sha(encode([preview, sha(old), reviewed]))
+    if not args.confirm:
+        return dict(preview, confirmation=token)
+    if token != args.confirm:
+        raise ValueError("Task changed. Preview and obtain fresh approval.")
+    if args.action != "version":
+        preview["commit"] = task_commit(root, preview, reviewed)
+    if preview["version"]:
+        content = encode(records + [preview])
+        write(history, content, prior)
+        if read(history) != content:
+            raise ValueError("Check local history before continuing")
+    baseline.unlink()
+    return preview
+
+
+def task_cli(argv):
+    parser = argparse.ArgumentParser(description="Review local project changes before committing or versioning")
+    parser.add_argument("step", choices=["begin","status","preview","keep","history"])
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--base")
+    parser.add_argument("--path", action="append", default=[])
+    parser.add_argument("--kind", choices=["major","minor","patch"])
+    parser.add_argument("--action", choices=["commit","version","both"])
+    parser.add_argument("--summary")
+    parser.add_argument("--tests")
+    parser.add_argument("--passed", action="store_true")
+    parser.add_argument("--confirm")
+    args = parser.parse_args(argv)
+    root = args.root.resolve(strict=True)
+    if not root.is_dir() or root == root.parent or root == Path.home():
+        raise ValueError("Select a dedicated project folder")
+    state = check_path(Path.home() / ".skill-roblox-devflow/tasks" / sha(str(root).encode()))
+    if root in state.parents:
+        raise ValueError("Select a project outside DevFlow task storage")
+    state.mkdir(parents=True,exist_ok=True)
+    lock = state / "task.lock"
+    lock.open("x").close()
+    try:
+        sys.stdout.buffer.write(encode(task_step(root,state,args)))
+    finally:
+        lock.unlink()
+
+
 def main():
+    if sys.argv[1:2] == ["task"]:
+        return task_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "history", "notes", "promote", "verify-promotion"])
     parser.add_argument("--backup", type=Path, help="Verified destination .rbxl or .rbxlx backup")
@@ -368,7 +574,7 @@ def main():
     parser.add_argument("--environment", choices=PROFILES, help="Required profile for aggregate notes")
     parser.add_argument("--from-home", type=Path, help="Previous v1 storage root for migrate-v1")
     parser.add_argument("--local-id", help="Resume or migrate an existing local workspace")
-    parser.add_argument("--confirm", help="Exact migration or promotion token after approval")
+    parser.add_argument("--confirm", help="Exact preview token after approval")
     parser.add_argument("--universe", type=int)
     parser.add_argument("--place", type=int)
     parser.add_argument("--home", type=Path, help="Skill Roblox DevFlow storage root")
@@ -387,8 +593,8 @@ def main():
         target = Path(os.path.abspath(args.home or default_home())) / relative
         print(upgrade_workspace(source, target, args.confirm))
         return
-    if args.confirm is not None and args.command not in ("migrate", "promote"):
-        parser.error("--confirm is only valid for migration or promotion")
+    if args.confirm is not None and args.command not in ("migrate", "promote", "record"):
+        parser.error("--confirm is only valid for migration, promotion or recording")
     if args.local_id is not None and args.command not in ("local", "migrate"):
         parser.error("Local workspaces cannot use cloud commands")
     if args.command in ("local", "migrate"):
@@ -438,7 +644,7 @@ def main():
     if args.command in ("snapshot", "record", "history"):
         if args.command == "record" and not isinstance(data, dict):
             raise ValueError("Expected a release object")
-        sys.stdout.buffer.write(studio_command(args.universe, args.place, data, args.command == "history").encode("utf-8"))
+        sys.stdout.buffer.write(studio_command(args.universe, args.place, data, args.command == "history", args.confirm).encode("utf-8"))
         return
     home = Path(os.path.abspath(args.home or default_home()))
     root = check_path(home / "projects" / str(args.universe) / "places" / str(args.place))

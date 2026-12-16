@@ -51,10 +51,14 @@ local req = {universe=101, place=202, environment="ALPHA", base="0.0.0", kind="m
     previousHandover="", handover="First", summary=string.rep("Long title ",10), details="tested"}
 assert(not pcall(Project.record,root,req,303,"Example","UTC"))
 req.verified = true
+assert(root.Configuration:GetAttribute("RequireVersionConfirmation")==true)
+assert(not pcall(Project.record,root,req,303,"Example","UTC"))
+req.scopeDigest,req.versionApproval = string.rep("a",64),string.rep("b",64)
 req.noteTopic,req.changeRecord,req.description = "Rewards",'[{"summary":"Added rewards"}]',"Added\n- Added rewards"
 local first = Project.record(root,req,303,"Example","UTC")
 assert(#first.title<=48 and first.autoSave and first.version=="0.1.0")
 assert(first.title=="[ALPHA] v0.1.0 Rewards @Example")
+assert(root.Versions["v0.1.0"]:GetAttribute("VersionApproval")==req.versionApproval)
 assert(root.Versions["v0.1.0"].ReleaseNotes.Value==first.description and first.description:find("@Example"))
 local history = Project.history(root,{JSONDecode=function(_,json)
     assert(json==req.changeRecord)
