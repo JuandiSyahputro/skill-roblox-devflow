@@ -1,11 +1,11 @@
 {
   "name": "skill-roblox-devflow",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "schema": 1,
   "sha256": {
     "automation/clipboard.py": "daf2989dccfc6a169b6c5d62d080d9739f34d3a6c2653e1140007227c573b2e2",
     "automation/macos/Commit.applescript": "1590b2037afd60fa8e7b669a1cfb5e5d806a8ffc8c29d82d756e37cda34bfc39",
-    "automation/macos/Commit.js": "0f702322843c6322087cc6b16d994f1be85a41680311d68a5eeda1371f9d35a9",
+    "automation/macos/Commit.js": "e38be29d2637737b44b714a53dfdf30a11020986602d911fda2aae8e72019f91",
     "automation/windows/Commit.ps1": "fdc79f7886c7650827fc957dcce2ff9e90107bb43f37aa5ec0cb81b48f8bbf5d",
     "automation/windows/Test-Commit.ps1": "52dd9fbeababcf1b3d735f13fd1e8952b0a042bf20c9005d847b06e33c04479a"
   }

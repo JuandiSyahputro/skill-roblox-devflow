@@ -23,7 +23,7 @@
 
 Skill Roblox DevFlow pairs a **Roblox Studio plugin** with a **skill for your AI coding agent**. The plugin shows a setup wizard inside Studio. The skill tells your agent how to check which place you're editing, explain changes, and prepare version notes.
 
-You can start with an unpublished Baseplate. **You don't need Git for your game.** Skill Roblox DevFlow is in preview and never publishes your game automatically.
+You can start with an unpublished Baseplate. DevFlow works directly with Roblox Studio. It is in preview and never publishes your game automatically.
 
 **Upgrading from Roblox DevFlow v1?** [Preview the v2 migration](INSTALL.md#upgrade-from-v1) before installing. The skill ID is now `skill-roblox-devflow`.
 
@@ -77,7 +77,7 @@ py -3 bootstrap/install.py install
 py -3 bootstrap/install.py verify
 ```
 
-The installer creates `SkillRobloxDevFlow.rbxmx` when it finds your Studio Plugins folder. The standalone `SkillRobloxDevFlow.rbxm` download is for plugin-only installation. Use just one copy.
+The installer creates a paired `SkillRobloxDevFlow.rbxmx` in your Studio Plugins folder. For plugin-only installation, use the unpaired `.rbxmx` from the release instead. Keep only one copy active.
 
 See [INSTALL.md](INSTALL.md) for agent selection, custom folders, updates, repair, and removal.
 
@@ -137,7 +137,7 @@ Use the managed plugin from the [installer](INSTALL.md). Restart Studio after up
 
 Keep that terminal open. Click **Copy prompt** in Studio. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. When you see **Copied!**, paste with **⌘V** or **Ctrl+V**. If the permission prompt took a while, use **Retry copy**.
 
-Stop the companion with **Ctrl+C** in its terminal. If it’s unavailable, the wizard selects the text for **⌘C** or **Ctrl+C**. The standalone `.rbxm` uses **Select prompt** and manual copying.
+Stop the companion with **Ctrl+C** in its terminal. If it’s unavailable, the wizard selects the text for **⌘C** or **Ctrl+C**. The standalone plugin uses **Select prompt** and manual copying.
 
 ## Check Drafts Mode
 
@@ -152,11 +152,11 @@ whether the session needs a restart, and whether I can use drafts. Don't change 
 2. If your team wants drafts and the switch is off, an authorized developer can turn it on and save the setting. **Everyone must leave the session** before the new setting takes effect. Rejoin and check again.
 3. Choose **On in this session** only if drafts are active. Otherwise select **Off**, **Just enabled — restart pending**, or **Not sure / Back**. You can finish device setup without enabling drafts.
 
-The wizard doesn't change the switch or remember your answer. The agent checks again before draft edits and AutoCommit. Local files don't use Team Create drafts. [Roblox collaboration guide](https://create.roblox.com/docs/projects/collaboration#drafts-mode)
+The wizard doesn't change the switch or remember your answer. The agent checks again before draft edits and AutoCommit. Unpublished places don't use Team Create drafts. [Roblox collaboration guide](https://create.roblox.com/docs/projects/collaboration#drafts-mode)
 
 ## Preview release notes
 
-Under **Release tools**, choose **Preview release notes** in a configured cloud place. Copy the prompt to your agent, or ask:
+In a configured cloud place, choose **Release tools → Release Manager → Preview release notes**. Copy the prompt to your agent, or ask:
 
 ```text
 Generate an English title and description for all recorded ALPHA changes.
@@ -207,22 +207,20 @@ Wait for my approval before committing.
 
 ## Finish a development task
 
-With the skill active, your agent asks what to do after a successful change. The prompt appears in the **agent chat**. It lists the files or Studio objects that changed, test results, a message and a suggested version. For example:
+After a successful change in a configured Studio place, your agent asks what to do in **agent chat**. It lists the changed Studio objects, test results, a message and a suggested version. For example:
 
-> Added `Rewards.luau` and updated `Main.luau`. Reward tests passed.
+> Updated `ServerScriptService/Rewards` and `ServerScriptService/Main`. Reward tests passed.
 >
-> **Proposed:** `feat: Add daily rewards` · `1.2.3 → 1.3.0`
+> **Proposed:** `Rewards: Add daily rewards` · `1.2.3 → 1.3.0`
 >
-> **Commit & version**, **Commit only**, **Review changes**, **Change version**, or **Keep changes**?
+> **AutoCommit + AutoVersioning**, **AutoCommit only**, **AutoVersioning after manual commit**, **Review diff**, **Change version**, or **Keep Draft**?
 
-Choose **Review changes** to inspect the diff. **Keep changes** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
+Choose **Review diff** to inspect the changes. **Keep Draft** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
 
 - **Studio:** After a script task the agent compares editor and shared text and checks the Drafts panel. Choose **AutoCommit + AutoVersioning** to share the reviewed scripts, verify them and record one release, **AutoCommit only** to stop after sharing, or **AutoVersioning after manual commit** to commit yourself first. The agent must carry out the choice or identify the blocked step. Production commits and saves remain manual.
 - **Existing drafts:** In **Release tools → Review script drafts**, send the prompt to your agent. Select the exact paths, review the full changes, then approve the action. A follow-up reply does not turn a reviewed task draft into an unrelated edit.
-- **Local files and Rojo:** The helper tracks additions, edits and deletions. **Auto-Version only** records a private local checkpoint without Git. In Git projects the agent can also commit just the approved files. No automatic push or tag.
-- **Hybrid:** Studio and local files have separate approvals and histories.
 
-This relies on the agent loading and following the [task workflow](skills/skill-roblox-devflow/references/workflow.md#task-completion) before editing. It is not a background file watcher. Refresh existing managed workspaces and start a new agent session after updating.
+The agent follows the [Studio draft workflow](skills/skill-roblox-devflow/references/workflow.md#draft-decision) before editing. Refresh existing managed workspaces and start a new agent session after updating.
 
 ## Troubleshooting
 
@@ -247,7 +245,7 @@ Still stuck? [Open an issue](https://github.com/JuandiSyahputro/skill-roblox-dev
 <details>
 <summary>Build from source</summary>
 
-Use Python 3.9+, [Rojo 7](https://rojo.space/), and the [Luau CLI](https://github.com/luau-lang/luau/releases) on your `PATH`. From the repository root, run:
+Use Python 3.9+ to build the plugin and the [Luau CLI](https://github.com/luau-lang/luau/releases) for the full test suite. From the repository root, run:
 
 ```sh
 python3 -m unittest discover -s tests -v

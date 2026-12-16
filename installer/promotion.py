@@ -27,6 +27,57 @@ def backup_digest(path):
     return checksum.hexdigest()
 
 
+def reviewed_paths(data, rows, diff):
+    """Map each change to its reviewed objects without rewriting source history."""
+    if "changePaths" not in data and "absentObjects" not in data:
+        return None
+    mapping = data.get("changePaths")
+    if not isinstance(mapping, dict) or set(mapping) != {row["version"] for row in rows}:
+        raise ValueError("Map every in-range version to reviewed change paths")
+    absent = set()
+    objects = data.get("absentObjects", [])
+    if not isinstance(objects, list):
+        raise ValueError("Expected a list of verified absent objects")
+    for item in objects:
+        path = item["path"]
+        validate_path(path, absent | set(diff))
+        if item.get("source") != "absent" or item.get("destination") != "absent":
+            raise ValueError("Excluded objects must be absent in both places")
+        absent.add(path)
+    covered = set()
+    included = {}
+    last = {}
+    for row in rows:
+        groups = mapping[row["version"]]
+        if not isinstance(groups, list) or len(groups) != len(row["changes"]):
+            raise ValueError("Map every change in source order")
+        included[row["version"]] = []
+        for index, (change, paths) in enumerate(zip(release_notes.normalize(row["changes"]), groups)):
+            if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+                raise ValueError("Expected nonempty change paths")
+            keys = set(paths)
+            if keys <= absent:
+                for path in keys:
+                    last[path] = change["category"]
+            elif keys <= diff.keys():
+                covered.update(keys)
+                included[row["version"]].append(index)
+            else:
+                raise ValueError("Unknown or mixed effective and absent change paths")
+    if covered != diff.keys() or last.keys() != absent or any(c != "Removed" for c in last.values()):
+        raise ValueError("Review coverage and final removal of excluded paths")
+    return included
+
+
+def validate_path(path, existing):
+    parts = path.split("/")
+    if (len(parts) < 2 or any(not part.strip() or part in (".", "..") for part in parts)
+            or parts[0] == "game" or parts[:2] in (["ServerStorage", "SkillRobloxDevFlow"],
+            ["ServerStorage", "DevFlow"], ["ServerStorage", "AI"])
+            or any(path == old or path.startswith(old+"/") or old.startswith(path+"/") for old in existing)):
+        raise ValueError("Invalid, overlapping or protected path: " + path)
+
+
 def plan(data, semver, check_ids):
     src, dst = data["source"], data["destination"]
     route = src["environment"], dst["environment"]
@@ -46,12 +97,7 @@ def plan(data, semver, check_ids):
     diff = {}
     for item in data["objects"]:
         path = item["path"]
-        parts = path.split("/")
-        if (len(parts) < 2 or any(not part.strip() or part in (".", "..") for part in parts)
-                or parts[0] == "game" or parts[:2] in (["ServerStorage", "SkillRobloxDevFlow"],
-                ["ServerStorage", "DevFlow"], ["ServerStorage", "AI"])
-                or any(path == old or path.startswith(old+"/") or old.startswith(path+"/") for old in diff)):
-            raise ValueError("Invalid, overlapping or protected path: " + path)
+        validate_path(path, diff)
         before, after = item["destination"], item["source"]
         if before == after or not all(re.fullmatch(r"absent|[0-9a-f]{64}", h) for h in (before,after)):
             raise ValueError("Expected distinct source and destination fingerprints")
@@ -87,23 +133,30 @@ def plan(data, semver, check_ids):
             raise ValueError("No matching source checkpoint; reconcile diverging histories manually")
     language = data.get("language", "en")
     notes = release_notes.aggregate(src, base, language, semver)
-    if notes["legacyVersions"] or notes["unverifiedLinks"] or notes["needsTranslation"]:
+    if notes["legacyVersions"] or notes["unverifiedLinks"]:
         raise ValueError("Incomplete source history or translation; review notes before promotion")
+    rows = [row for row in src["entries"] if semver(row["version"]) > semver(base)]
+    included = reviewed_paths(data, rows, diff)
+    removed = {name.casefold() for name in notes["reverted"]}
     changes, authors = [], {}
-    for row in src["entries"]:
-        if semver(row["version"]) <= semver(base):
-            continue
+    for row in rows:
         check_ids(row["userId"], src["place"])
+        items = release_notes.normalize(row["changes"])
+        if included is not None:
+            items = [items[index] for index in included[row["version"]]]
+        items = [item for item in items if item["feature"].casefold() not in removed]
+        if not items:
+            continue
         for name in row.get("contributors", [row["author"]]):
             if not re.fullmatch(r"[A-Za-z0-9_]{1,20}", name):
                 raise ValueError("Invalid contributor")
             authors[name.casefold()] = name
-        changes.extend(release_notes.normalize(row["changes"]))
-    removed = {name.casefold() for name in notes["reverted"]}
-    changes = [c for c in changes if c["feature"].casefold() not in removed]
+        changes.extend(items)
     if not changes:
         raise ValueError("No net changes to promote")
     rendered = release_notes.render(changes, language, ["@" + name for name in authors.values()])
+    if rendered["needsTranslation"]:
+        raise ValueError("Incomplete translation; review notes before promotion")
     title = f"[{route[1]}] v{tip} " + (rendered["topic"].encode("ascii", "ignore").decode().strip() or "Update")
     description = f"{route[0]} → {route[1]}  v{base} → v{tip}\n\n" + rendered["description"]
     record = json.dumps(changes, ensure_ascii=False, separators=(",", ":"))
@@ -115,6 +168,8 @@ def plan(data, semver, check_ids):
                    title=title[:48].rstrip(), description=description, contributors=list(authors.values()),
                    changeRecord=record, manualSave=route[1] == "PRODUCTION"
                    or dst["flags"].get("AutoSaveWithNotes") is not True)
+    if included is not None:
+        preview["excludedAbsentPaths"] = sorted(item["path"] for item in data.get("absentObjects", []))
     preview["confirmation"] = digest([{k:v for k,v in data.items() if k != "evidence"}, preview])
     return preview
 
@@ -142,14 +197,35 @@ def request(data, preview, confirmation, backup):
                                if dst["entries"] else ""))
 
 
+def verify_save_versions(opening, observed, history, result):
+    """Only a matching save response can corroborate a stale session readback."""
+    if (type(history) is not int or history <= opening or type(observed) is not int
+            or observed not in (opening, history)):
+        raise ValueError("Verify Version History; do not save twice")
+    if result is not None or observed != history:
+        if (not isinstance(result, dict) or result.get("status") != "Saved"
+                or result.get("notesSaved") is not True
+                or result.get("notesTruncated", False) is not False
+                or type(result.get("version")) is not int or result["version"] != history):
+            raise ValueError("Reconcile save result and Version History; do not save twice")
+
+
 def verify(data, preview, check_ids):
-    live = data["evidence"]["live"]
+    evidence = data["evidence"]
+    live = evidence["live"]
     dst = data["destination"]
     check_ids(live["placeVersion"], live["developer"])
     if any(live[k] != dst[k] for k in ("universe", "place", "environment", "developer", "flags")):
         raise ValueError("Wrong destination readback")
-    if live["placeVersion"] <= dst["placeVersion"] or live["version"] != preview["version"]:
+    if live["version"] != preview["version"]:
         raise ValueError("Destination save not verified")
+    history = evidence["versionHistory"]["placeVersion"]
+    check_ids(history, live["developer"])
+    result = evidence.get("saveResult")
+    if live["placeVersion"] == dst["placeVersion"] and (
+            preview["manualSave"] or not isinstance(result, dict) or result.get("location") != "TeamCreate"):
+        raise ValueError("Refresh the destination session to verify Version History; do not save twice")
+    verify_save_versions(dst["placeVersion"], live["placeVersion"], history, result)
     matches = [row for row in live["entries"] if row["version"] == preview["version"]]
     previous = [row for row in live["entries"] if row["version"] != preview["version"]]
     if sorted(map(digest, previous)) != sorted(map(digest, dst["entries"])):
@@ -163,8 +239,8 @@ def verify(data, preview, check_ids):
             matches[0].get("sourceDigest") != preview["sourceDigest"] or
             matches[0].get("changes") != json.loads(preview["changeRecord"])):
         raise ValueError("Checkpoint does not match the approved transfer")
-    expected = dict(placeVersion=live["placeVersion"], title=preview["title"], description=preview["description"])
-    if data["evidence"]["versionHistory"] != expected:
+    expected = dict(placeVersion=history, title=preview["title"], description=preview["description"])
+    if evidence["versionHistory"] != expected:
         raise ValueError("Version History notes pending or different")
     return dict(verified=True, destination=preview["destination"], version=preview["version"],
                 approval=preview["confirmation"], **expected)

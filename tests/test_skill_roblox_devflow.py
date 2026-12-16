@@ -16,45 +16,25 @@ class SkillRobloxDevFlow(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve() / "Workspace with spaces"
 
-    def task(self, *args, fail=False):
-        env = dict(os.environ, HOME=str(self.root.parent), USERPROFILE=str(self.root.parent),
-                   GIT_CONFIG_NOSYSTEM="1")
-        result = subprocess.run([sys.executable,"-B",str(tool.ROOT/"installer/setup.py"),
-                                 "task",*args],cwd=self.root,env=env,capture_output=True)
-        self.assertEqual(result.returncode != 0,fail,result.stderr)
-        return result.stderr if fail else json.loads(result.stdout)
-
-    def test_local_task_confirmation(self):
+    def test_retired_task_command_leaves_old_history_alone(self):
         self.root.mkdir()
-        source = self.root/"Main.luau"
-        source.write_text("before")
-        self.task("begin","--base","1.2.3")
-        self.assertFalse(self.task("status")["changes"])
-        source.write_text("after")
-        (self.root/".env").write_text("secret")
-        self.assertEqual(self.task("status")["changes"],{"Main.luau":"modified"})
-        args = ["preview","--path","Main.luau","--kind","minor","--action","version",
-                "--summary","Add timer","--tests","Timer test passed"]
-        self.task(*args,fail=True)
-        args.append("--passed")
-        preview = self.task(*args)
-        self.assertEqual(preview["version"],"1.3.0")
-        self.assertEqual(self.task("history"),[])
-        source.write_text("changed again")
-        self.task(*args,"--confirm",preview["confirmation"],fail=True)
-        token = self.task(*args)["confirmation"]
-        self.task(*args,"--kind","major","--confirm",token,fail=True)
-        self.task(*args,"--confirm",token)
-        self.task(*args,"--confirm",token,fail=True)
-        self.assertEqual(self.task("begin")["base"],"1.3.0")
-        self.task("keep")
-        self.assertEqual(len(self.task("history")),1)
+        home = self.root.parent
+        state = home / ".skill-roblox-devflow/tasks" / tool.sha(str(self.root).encode())
+        state.mkdir(parents=True)
+        history = state / "history.json"
+        history.write_text('[{"version":"1.2.3"}]')
+        result = subprocess.run([sys.executable, "-B", str(tool.ROOT/"installer/setup.py"), "task", "begin"],
+                                cwd=self.root, env=dict(os.environ, HOME=str(home), USERPROFILE=str(home)),
+                                capture_output=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(list(state.iterdir()), [history])
+        self.assertEqual(history.read_text(), '[{"version":"1.2.3"}]')
 
     def draft_case(self):
         release = json.loads((tool.ROOT/"examples/release.json").read_bytes())
         path = "ServerScriptService/Queue"
         flags = dict(AutoCommitScripts=True,RequireCommitConfirmation=True,AutoSaveWithNotes=True)
-        live = {k:release[k] for k in ("universe","place","developer","environment")}
+        live = {k:release[k] for k in ("universe","place","developer","username","environment")}
         live.update(version=release["base"],studioId="session",flags=flags,placeVersion=15)
         return dict(release=release,studioId="session",flags=flags,placeVersion=15,
                     tests="Timer test passed",testsPassed=True,message="Queue: Add timer",
@@ -62,7 +42,57 @@ class SkillRobloxDevFlow(unittest.TestCase):
                     evidence=dict(live=live,active=True,idle=True,pending=[path],
                                   shared={path:"a"*64},editor={path:"b"*64}))
 
+    def test_draft_rejects_oversized_release_before_commit(self):
+        for field in ("summary", "details", "handover"):
+            data = self.draft_case()
+            data["release"][field] = "🏁" * 4000
+            self.assertIn("both", tool.draft_step(data, self.root)["actions"])
+            data["release"][field] += "x"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                tool.draft_step(data, self.root)
+        self.assertFalse(self.root.exists())
+
+    def test_draft_localized_title_and_contributor(self):
+        data = self.draft_case()
+        data["release"]["language"] = "id"
+        preview = tool.draft_step(data, self.root)
+        self.assertEqual(preview["title"], "[ALPHA] v0.1.0 Hitung mundur antrean @Example")
+        self.assertTrue(preview["description"].endswith("\n\nKontributor\n@Example"))
+        data["release"]["changes"][0]["featureId"] = "é" + "X" * 80
+        self.assertEqual(tool.draft_step(data, self.root)["title"],
+                         "[ALPHA] v0.1.0 " + "X" * 24 + " @Example")
+        data["release"]["changes"][0]["featureId"] = "🏁"
+        self.assertEqual(tool.draft_step(data, self.root)["title"], "[ALPHA] v0.1.0 Update @Example")
+
+    def test_draft_lock_contention_and_crash_recovery(self):
+        self.root.mkdir()
+        code = ("import os, sys\nfrom pathlib import Path\nfrom installer.setup import draft_lock\n"
+                "with draft_lock(Path(sys.argv[1])):\n    os._exit(17)")
+        def other_process():
+            return subprocess.run([sys.executable, "-B", "-c", code, str(self.root)],
+                                  cwd=tool.ROOT, capture_output=True)
+        with tool.draft_lock(self.root):
+            blocked = other_process()
+            self.assertIn(b"active helper", blocked.stderr)
+        receipt = self.root / "pending.json"
+        receipt.write_bytes(b'{"phase":"verify-commit"}')
+        self.assertEqual(other_process().returncode, 17)
+        with tool.draft_lock(self.root):
+            self.assertEqual(receipt.read_bytes(), b'{"phase":"verify-commit"}')
+        legacy = self.root / "operation.lock"
+        legacy.touch()
+        with self.assertRaisesRegex(ValueError, "reconcile pending.json"):
+            with tool.draft_lock(self.root):
+                self.fail("Legacy operation must not be bypassed")
+        self.assertTrue(legacy.exists())
+
     def test_draft_combined_requires_each_live_result(self):
+        self.check_combined_save(False)
+
+    def test_team_create_retains_opening_version(self):
+        self.check_combined_save(True)
+
+    def check_combined_save(self, stale):
         data = self.draft_case()
         ev = data["evidence"]
         preview = tool.draft_step(data,self.root)
@@ -84,19 +114,65 @@ class SkillRobloxDevFlow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"not verified"):
             step()
         ev["shared"] = ev["editor"]
+        pending = self.root / "pending.json"
+        before = pending.read_bytes()
+        ev["live"]["placeVersion"] = 16
+        with self.assertRaisesRegex(ValueError, "placeVersion"):
+            step()
+        self.assertEqual(pending.read_bytes(), before)
+        ev["live"]["placeVersion"] = 15
         record = step()
         self.assertEqual(record["next"],"record-once")
         self.assertIn("Project.record",record["luau"])
+        self.assertIn("game.PlaceVersion == request.placeVersion", record["luau"])
         with self.assertRaises(ValueError):
             step()
         ev["live"]["version"] = record["version"]
         ev.update(version=record["version"],versionApproval=record["versionApproval"],
-                  scopeDigest=record["scopeDigest"],linked=True,title="[ALPHA] v0.1.0 Queue",description=preview["description"])
+                  scopeDigest=record["scopeDigest"],linked=True,title="[ALPHA] v0.1.0 Queue countdown @Example",
+                  description="Added\n- Added a countdown showing the remaining queue time.\n\nContributors\n@Example")
+        before = pending.read_bytes()
+        for field, value in (("placeVersion", 16), ("placeVersion", None), ("username", "Another"),
+                             ("flags", {})):
+            previous = ev["live"][field]
+            ev["live"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                step()
+            ev["live"][field] = previous
+        for field, value in (("title", "[ALPHA] v0.1.0 Unrelated @Example"),
+                             ("description", ev["description"] + " EXTRA"),
+                             ("description", ev["description"].replace("@Example", "@Another"))):
+            previous = ev[field]
+            ev[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "exact approved"):
+                step()
+            ev[field] = previous
+        self.assertEqual(pending.read_bytes(), before)
         self.assertEqual(step()["next"],"save-once")
         with self.assertRaisesRegex(ValueError,"Version History"):
             step()
         ev.update(saved=True,placeVersion=16)
         ev["live"]["placeVersion"]=16
+        ev["title"] += " EXTRA"
+        with self.assertRaisesRegex(ValueError, "exact approved"):
+            step()
+        ev["title"] = preview["title"]
+        if stale:
+            ev["live"]["placeVersion"] = 15
+            ev["placeVersion"] = 18
+            result = dict(status="Saved", notesSaved=True, version=18)
+            before = pending.read_bytes()
+            for bad in (None, {}, dict(result, version=17), dict(result, status="Failed"),
+                        dict(result, notesSaved=False), dict(result, notesTruncated=True)):
+                ev["saveResult"] = bad
+                with self.subTest(result=bad), self.assertRaisesRegex(ValueError, "Version History"):
+                    step()
+            ev["saveResult"] = result
+            ev["live"]["placeVersion"] = 17
+            with self.assertRaisesRegex(ValueError, "Version History"):
+                step()
+            self.assertEqual(pending.read_bytes(), before)
+            ev["live"]["placeVersion"] = 15
         self.assertTrue(step()["saved"])
         with self.assertRaisesRegex(ValueError,"already verified"):
             step()
@@ -126,39 +202,6 @@ class SkillRobloxDevFlow(unittest.TestCase):
         self.assertFalse(manual["saveWithVersion"])
         data["evidence"]["selectedExisting"]=manual["selectedExisting"]
         self.assertEqual(tool.draft_step(data,self.root,"version",manual["confirmations"]["version"])["next"],"manual-commit")
-
-    @unittest.skipUnless(shutil.which("git"),"Git unavailable")
-    def test_git_task_isolates_other_work(self):
-        self.root.mkdir()
-        def git(*args):
-            return tool.git(self.root,*args)
-        git("init")
-        git("config","user.name","Example")
-        git("config","user.email","test@example.invalid")
-        git("config","core.autocrlf","false")
-        for name in ("pending","remove","untouched"):
-            (self.root/name).write_text("initial")
-        git("add",".")
-        git("commit","-m","initial")
-        (self.root/"pending").write_text("staged")
-        git("add","pending")
-        (self.root/"other").write_text("already untracked")
-        self.task("begin")
-        (self.root/"other").write_text("changed too")
-        (self.root/"remove").unlink()
-        (self.root/"new file.luau").write_text("return true")
-        (self.root/"untouched").write_text("different task")
-        self.assertIn("other",self.task("status")["excluded"])
-        args = ["preview","--path","remove","--path","new file.luau","--action","both",
-                "--kind","patch","--tests","passed","--passed","--summary","Replace old script"]
-        self.task(*args,"--path","other",fail=True)
-        token = self.task(*args)["confirmation"]
-        self.task(*args,"--action","commit","--confirm",token,fail=True)
-        result = self.task(*args,"--confirm",token)
-        self.assertEqual(git("rev-parse","HEAD").strip(),result["commit"])
-        self.assertEqual(git("diff","--cached","--name-only").strip(),"pending")
-        self.assertEqual(git("show","HEAD:untouched"),"initial")
-        self.assertEqual(self.task("history")[0]["version"],"0.0.1")
 
     def test_install_repair_and_local_changes(self):
         self.assertGreater(tool.install(self.root), 0)
@@ -322,6 +365,64 @@ class SkillRobloxDevFlow(unittest.TestCase):
         return dict(source=src, destination=dst, scope="QueueController only",
                     objects=[dict(path="ServerScriptService/QueueController",source="a"*64,destination="absent")])
 
+    def scoped_promotion(self):
+        data = self.promotion_fixture()
+        path = "ServerStorage/Temporary"
+        live = data["objects"][0]["path"]
+        src = data["source"]
+        src["version"] = "0.1.2"
+        src["entries"].append(dict(base="0.1.1", version="0.1.2", author="Three", userId=3,
+            changes=[dict(feature="Cleanup", summary="Removed temporary module"),
+                     dict(feature="Controller", summary="Added controller", featureId="Pengendali",
+                          summaryId="Menambahkan pengendali")]))
+        data["absentObjects"] = [dict(path=path, source="absent", destination="absent")]
+        data["changePaths"] = {"0.1.0":[[path]], "0.1.1":[[path]], "0.1.2":[[path], [live]]}
+        return data
+
+    def test_promotion_excludes_verified_absent_history(self):
+        data = self.scoped_promotion()
+        plan = lambda: tool.promotion.plan(data, tool.semver, tool.check_ids)
+        preview = plan()
+        self.assertEqual(preview["title"], "[BETA] v0.1.2 Controller")
+        self.assertEqual(preview["description"],
+                         "ALPHA → BETA  v0.0.0 → v0.1.2\n\nAdded\n- Added controller\n\nContributors\n@Three")
+        self.assertEqual(preview["versions"], ["0.1.0", "0.1.1", "0.1.2"])
+        self.assertEqual(preview["excludedAbsentPaths"], ["ServerStorage/Temporary"])
+        self.assertEqual(preview["diff"], {"ServerScriptService/QueueController":"add"})
+        self.assertEqual([c["feature"] for c in json.loads(preview["changeRecord"])], ["Controller"])
+        data["language"] = "id"
+        self.assertIn("Menambahkan pengendali", plan()["description"])
+        data["language"] = "en"
+        data["source"]["entries"][0]["changes"][0]["summary"] = "Added corrected fixture"
+        changed = plan()
+        self.assertNotEqual(changed["sourceDigest"], preview["sourceDigest"])
+        self.assertNotEqual(changed["confirmation"], preview["confirmation"])
+        del data["changePaths"], data["absentObjects"]
+        self.assertIn("Removed temporary module", plan()["description"])
+
+    def test_promotion_rejects_incomplete_or_conflicting_path_evidence(self):
+        for case in ("missing", "partial", "mixed", "unknown", "overlap", "present", "not_removed", "uncovered"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                data = self.scoped_promotion()
+                groups = data["changePaths"]["0.1.2"]
+                if case == "missing":
+                    del data["changePaths"]["0.1.0"]
+                elif case == "partial":
+                    groups.pop()
+                elif case == "mixed":
+                    groups[0].extend(groups[1])
+                elif case == "unknown":
+                    groups[0] = ["ServerStorage/Unknown"]
+                elif case == "overlap":
+                    data["absentObjects"][0]["path"] = data["objects"][0]["path"] + "/Child"
+                elif case == "present":
+                    data["absentObjects"][0]["destination"] = "b"*64
+                elif case == "not_removed":
+                    data["source"]["entries"][-1]["changes"][0]["category"] = "Changed"
+                else:
+                    data["objects"].append(dict(path="Workspace/Other", source="c"*64, destination="absent"))
+                tool.promotion.plan(data, tool.semver, tool.check_ids)
+
     def test_promotion_cli(self):
         import sys
         data = self.promotion_fixture()
@@ -356,6 +457,62 @@ class SkillRobloxDevFlow(unittest.TestCase):
             data["objects"][0]["path"] = path
             with self.assertRaisesRegex(ValueError, "protected"):
                 tool.promotion.plan(data, tool.semver, tool.check_ids)
+
+    def test_promotion_stale_session_matches_reopened_receipt(self):
+        data = self.promotion_fixture()
+        backup = self.root.parent / "prior.rbxlx"
+        backup.write_bytes(b'<roblox version="4"><Item class="Workspace"/></roblox>')
+        data["backupSha256"] = tool.sha(backup.read_bytes())
+        preview = tool.promotion.plan(data, tool.semver, tool.check_ids)
+        entry = dict(version=preview["version"], base=preview["base"], userId=303, author="Promoter",
+                     changes=json.loads(preview["changeRecord"]), approval=preview["confirmation"],
+                     **{key:preview[key] for key in ("title","description","contributors","sourceDigest")})
+        live = dict(data["destination"], version=preview["version"], entries=[entry])
+        history = dict(placeVersion=8, title=entry["title"], description=entry["description"])
+        result = dict(status="Saved", location="TeamCreate", version=8, notesSaved=True)
+        data["evidence"] = dict(live=live, versionHistory=history, saveResult=result)
+        args = [sys.executable, "-B", str(tool.ROOT / "installer/setup.py"), "verify-promotion",
+                "--universe", "102", "--place", "204"]
+        missing = subprocess.run(args, input=tool.encode(data), capture_output=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn(b"--backup", missing.stderr)
+        args.extend(["--backup", str(backup)])
+        receipt = json.loads(subprocess.check_output(args, input=tool.encode(data)))
+        self.assertTrue(receipt["verified"])
+        self.assertEqual(receipt["placeVersion"], 8)
+        self.assertEqual(live["placeVersion"], 5)
+        live["placeVersion"] = 8
+        del data["evidence"]["saveResult"]
+        self.assertEqual(json.loads(subprocess.check_output(args, input=tool.encode(data))), receipt)
+
+    def test_stale_promotion_requires_independent_consistent_evidence(self):
+        data = self.promotion_fixture()
+        preview = tool.promotion.plan(data, tool.semver, tool.check_ids)
+        entry = dict(version=preview["version"], base=preview["base"], userId=303,
+                     changes=json.loads(preview["changeRecord"]), approval=preview["confirmation"],
+                     **{key:preview[key] for key in ("title","description","contributors","sourceDigest")})
+        live = dict(data["destination"], version=preview["version"], entries=[entry])
+        history = dict(placeVersion=8, title=entry["title"], description=entry["description"])
+        result = dict(status="Saved", location="TeamCreate", version=8, notesSaved=True)
+        verify = lambda: tool.promotion.verify(data, preview, tool.check_ids)
+        for bad in (None, {}, dict(result, location="Local"), dict(result, version=7),
+                    dict(result, version=8.0), dict(result, status="Failed"),
+                    dict(result, notesSaved=False), dict(result, notesTruncated=True)):
+            data["evidence"] = dict(live=live, versionHistory=history, saveResult=bad)
+            with self.subTest(result=bad), self.assertRaises(ValueError):
+                verify()
+        data["evidence"]["saveResult"] = result
+        for target, key, value in ((live, "placeVersion", 7), (live, "placeVersion", 4),
+                                   (history, "title", "Other"), (history, "description", "Other"),
+                                   (history, "placeVersion", 8.0), (entry, "approval", "f"*64),
+                                   (preview, "manualSave", True)):
+            previous, target[key] = target[key], value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                verify()
+            target[key] = previous
+        result["version"] = history["placeVersion"] = live["placeVersion"]
+        with self.assertRaises(ValueError):
+            verify()
 
     def test_promotion_checkpoint_and_readback(self):
         data = self.promotion_fixture()

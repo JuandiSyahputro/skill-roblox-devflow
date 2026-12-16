@@ -316,7 +316,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.7.0"
+local toolVersion = "2.8.0"
 local http = game:GetService("HttpService")
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
@@ -407,7 +407,7 @@ local function updates(back,failed)
             row("Allow access to 127.0.0.1:48763 if Studio asks. Your agent can also check the installation.")
         else
             screen("Update the standalone plugin",home)
-            row("Replace your .rbxm with the verified release from GitHub, or send this prompt to your agent for help.")
+            row("Replace your standalone plugin with the verified .rbxmx from GitHub. Keep only one copy active.")
         end
         agentPrompt("Load skill-roblox-devflow. Check my installed version and verify the latest stable release at https://github.com/JuandiSyahputro/skill-roblox-devflow. Preview the managed update and ask before installing. Preserve local edits and game history.")
         row("Back",home)
@@ -524,6 +524,14 @@ local function releaseManager(root, stillCurrent, back)
             row("Back",previous)
         end,true)
     end
+    row("Preview release notes",function()
+        if not stillCurrent() then return end
+        local previous = returning("Preview release notes",refresh)
+        page("Preview release notes",previous,"RELEASE MANAGER")
+        row("Ask your agent for a title and description. This preview won’t save or publish anything.")
+        agentPrompt(string.format("Load skill-roblox-devflow. Generate a version title and description from all recorded %s changes for universe %.0f, place %.0f. Flag gaps. Preview only; do not save.",environment,game.GameId,game.PlaceId))
+        row("Back",previous)
+    end)
     row("Rollback guidance",function()
         local previous = returning("Rollback guidance",refresh)
         page("Before restoring a save",previous,"RELEASE MANAGER")
@@ -661,14 +669,6 @@ local function device(root, status)
     row("Release Manager",function()
         releaseManager(root,stillCurrent,returning("Release Manager",home))
     end)
-    row("Preview release notes",function()
-        if not stillCurrent() then return end
-        local previous = returning("Preview release notes",home)
-        page("Preview release notes",previous,"RELEASE TOOLS")
-        row("Ask your agent for a title and description. This preview won’t save or publish anything.")
-        agentPrompt(string.format("Load skill-roblox-devflow. Generate a version title and description from all recorded %s changes for universe %.0f, place %.0f. Flag gaps. Preview only; do not save.",root:GetAttribute("Environment"),game.GameId,game.PlaceId))
-        row("Back",previous)
-    end)
     updateEntry(home)
     row(if acknowledged then "Close" else "Remind me next time",close)
 end
@@ -741,7 +741,7 @@ local function newExperience(refresh)
         row("Back",previous)
         row("Close",close)
     end)
-    note("Local files don’t use Team Create drafts.")
+    note("Unpublished places don’t use Team Create drafts.")
     updateEntry(home)
     row("Cancel",close)
 end

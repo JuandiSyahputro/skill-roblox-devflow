@@ -12,7 +12,7 @@ In a configured cloud test place open **Check Drafts Mode → Ask my agent to ch
 
 Test the floating wizard at 456×604 and docked at 310×300. Check wrapped prompts, scrolling to the last action, and that the header and keyboard hints stay visible. Use Left Arrow from review to return to the selected environment. Verify **Connect your agent → Review setup** does not dismiss reminders until the final confirmation.
 
-Run `python3 -m unittest discover -s tests -v`. Tests use temporary directories, a Luau tree double and generated commands. Git tests create commits only in a disposable repository. Luau checks are skipped if the binaries are absent. No Studio drafts are submitted.
+Run `python3 -m unittest discover -s tests -v`. Tests use temporary directories, a Luau tree double and generated commands. Packaging tests verify that the ZIP contains the unpaired standalone plugin. Luau checks are skipped if the binaries are absent. No Studio drafts are submitted.
 
 Before deployment use a **disposable saved development place** and a separate account/session for joining tests.
 
@@ -23,5 +23,6 @@ Before deployment use a **disposable saved development place** and a separate ac
 5. On Windows run `automation/windows/Test-Commit.ps1` with Desktop PowerShell 5.1. Check real modal identity and writable ValuePattern using Accessibility Insights if necessary. On macOS verify Accessibility and Automation for the process actually hosting the agent. Use manual completion for unsupported/localized dialogs. Never retry a pending submission.
    With two Studio processes, background a new approved test dialog. Confirm `check` leaves focus unchanged and `submit` targets only the matching process and dialog. Verify one submission and exact shared source. Separately test denied activation and a changed dialog: neither should receive text or submit.
 6. Test PRODUCTION on a disposable profile: both automation steps must remain manual. Simulate a conflicting release and make sure the agent stops before saving. A failed notes edit is not a reason to create a second save.
+7. For ALPHA → BETA, verify a full backup, then promote one isolated module with explicit approvals. Compare the destination checkpoint, source and refreshed Version History. If Team Create retains the opening version, verify with the original save response, then compare the receipt with a fresh session readback. Both must identify the same cloud save. Test mismatched evidence offline; never repeat the save.
 
 If the toolbar is missing check the local Plugins folder, restart Studio in Edit mode and inspect Output. If the command says “Wrong Studio target”, refresh the Studio session list; never edit the command to bypass the check. An unsupported schema or duplicate target needs a maintainer's review.

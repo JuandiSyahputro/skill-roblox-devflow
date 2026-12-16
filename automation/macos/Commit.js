@@ -73,28 +73,57 @@ function run(args) {
     const studio = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid)
     requireValue(studio && studio.bundleIdentifier.js === "com.Roblox.RobloxStudio", "Wrong Studio PID")
     const app = $.AXUIElementCreateApplication(pid)
+    // NSRunningApplication caches changing properties until the main run loop turns.
+    // A plain delay can leave active/terminated stale even when AX has updated.
+    function processEvents(seconds) {
+        $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(seconds))
+    }
+    function focusState() {
+        requireValue(!studio.terminated, "Studio terminated")
+        return {active: Boolean(studio.active), frontmost: enabled(app, "AXFrontmost")}
+    }
+    function foreground(state) {
+        return state.active && state.frontmost
+    }
     if (mode === "diagnose") {
         const win = read(app, "AXFocusedWindow")
         requireValue(matches(read(win, "AXRole"), "AXWindow"), "No accessible Studio window")
-        return "READ ONLY: PID " + pid + " window readable, modal=" + enabled(win, "AXModal")
+        return "READ ONLY: PID " + pid + " window readable, modal=" + enabled(win, "AXModal") +
+            " focus=" + JSON.stringify(focusState())
     }
     const original = inspect(app, "")
-    if (mode === "check") return "READY: PID " + pid + " empty commit modal, foreground=" + Boolean(studio.active)
+    const initial = focusState()
+    if (mode === "check") return "READY: PID " + pid + " empty commit modal, foreground=" +
+        foreground(initial) + " focus=" + JSON.stringify(initial)
     // Only a fresh approved submit may acquire focus, never a diagnostic.
-    if (!studio.active) {
+    if (!initial.active && !initial.frontmost) {
         requireValue(studio.activateWithOptions($.NSApplicationActivateIgnoringOtherApps), "Activation failed")
-        for (let i = 0; i < 20 && !studio.active; i++) delay(0.05)
+        // AppKit and Accessibility can acknowledge activation at different times.
+        // Wait only for our own request. Never reacquire a lost focus signal.
+        let previous = initial
+        for (let i = 0; i < 20; i++) {
+            processEvents(0.05)
+            const state = focusState()
+            requireValue((!previous.active || state.active) && (!previous.frontmost || state.frontmost),
+                "Studio lost focus during activation")
+            if (foreground(state)) break
+            previous = state
+        }
+    } else {
+        requireValue(foreground(initial), "Studio focus disagreement before edit: " + JSON.stringify(initial))
     }
     function verify(text) {
         const current = inspect(app, text)
         requireValue(original.every((el, i) => $.CFEqual(el, current[i])), "Commit controls changed")
-        requireValue(!studio.terminated && studio.active && enabled(app, "AXFrontmost") &&
-            $.CFEqual(original[0], read(app, "AXFocusedWindow")), "Studio lost focus")
+        const stage = text ? "before press" : "before edit"
+        const state = focusState()
+        requireValue(foreground(state), "Studio lost focus " + stage + ": " + JSON.stringify(state))
+        requireValue($.CFEqual(original[0], read(app, "AXFocusedWindow")), "Focused window changed " + stage)
     }
     verify("")
     requireValue($.AXUIElementSetAttributeValue(original[1], $("AXValue"), $(message)) === 0,
         "Cannot set message")
-    delay(0.2)
+    processEvents(0.2)
     requireValue(enabled(original[2], "AXEnabled"), "Commit unavailable")
     verify(message)
     requireValue($.AXUIElementPerformAction(original[2], $("AXPress")) === 0,

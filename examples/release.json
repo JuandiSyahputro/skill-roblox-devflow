@@ -2,6 +2,8 @@
   "universe": 101,
   "place": 202,
   "developer": 303,
+  "username": "Example",
+  "placeVersion": 15,
   "environment": "ALPHA",
   "base": "0.0.0",
   "kind": "minor",

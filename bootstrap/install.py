@@ -40,7 +40,7 @@ def plugin_dir(home, system, env):
 
 
 def model(clipboard_key=None, source_root=ROOT):
-    # Same Script/ModuleScript tree as default.project.json, without requiring Rojo.
+    # Shared by the device installer and the unpaired standalone release.
     tree = ET.Element("roblox", version="4")
     parent = tree
     for index, (kind, name, file) in enumerate([

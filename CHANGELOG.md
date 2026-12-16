@@ -12,6 +12,17 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.8.0 — Studio Only & Reliability
+
+- Promotion previews can exclude removed objects verified absent in both places, even when their feature names changed. Titles, notes, contributors and destination records use the reviewed changes; checkpoints retain the full source history.
+- macOS AutoCommit processes AppKit events after activation and message entry so cached focus state can refresh. It requires agreement with Accessibility and stops on focus loss.
+
+- **Breaking:** Removed the `task` CLI, Git commits, local source tracking, private source versioning and hybrid Rojo workflows. Existing history under `~/.skill-roblox-devflow/tasks/` stays on disk. Unpublished Studio places still support local workspaces and handovers.
+- Python now builds the unpaired standalone `SkillRobloxDevFlow.rbxmx` without Rojo. Replace the old standalone `.rbxm` rather than loading both. Managed installations should use the updater.
+- Release previews require a verified `username` and numeric `placeVersion`. DevFlow checks release size before commit, stops on place-version drift and verifies the full title and localized description before saving.
+- Draft helper locks now release on process exit. Pending receipts remain on disk to prevent duplicate submissions. Reconcile outstanding operations before upgrading; old approval tokens cannot be reused.
+- Draft saves and automated BETA promotions can now be verified when Team Create still reports the opening version. The save response must match refreshed Version History. Manual promotions still require an updated Studio readback.
+
 ## 2.7.0 — Draft decisions
 
 - Read macOS commit dialogs directly through Accessibility. For new approved commits, activate only the verified Studio process and recheck the modal before submission.

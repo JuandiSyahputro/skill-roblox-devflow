@@ -1,14 +1,15 @@
 """Build the Studio model and an allowlisted portable distribution."""
 import json
 from pathlib import Path
-import subprocess
+import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from setup import ROOT, VERSION, SKILL, files, sha
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bootstrap import install
+from installer.setup import ROOT, VERSION, SKILL, files, sha
 
 
-def build():
-    out = ROOT / "dist"
+def build(out=ROOT / "dist"):
     out.mkdir(exist_ok=True)
     manifest = json.loads((ROOT / SKILL / "manifest.json").read_bytes())
     if manifest["version"] != VERSION:
@@ -16,14 +17,16 @@ def build():
     for name, expected in manifest["sha256"].items():
         if sha((ROOT / name).read_bytes()) != expected:
             raise ValueError(f"Review helper checksum: {name}")
-    model = "dist/SkillRobloxDevFlow.rbxm"
-    subprocess.run(["rojo", "build", "-o", model], cwd=ROOT, check=True)
+    # Standalone releases must never contain a device's clipboard pairing key.
+    model = out / install.MODEL
+    model.write_bytes(install.model())
     archive = out / f"skill-roblox-devflow-{VERSION}.zip"
     with ZipFile(archive, "w", ZIP_DEFLATED) as bundle:
-        for name in [*files(), model, "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md",
+        bundle.write(model, "dist/" + model.name)
+        for name in [*files(), "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md",
                       "SKILL.md", "INSTALL.md", "AGENTS.md",
                      "docs/configuration.md", "docs/validation.md", "examples/release.json",
-                      "default.project.json", "installer/package.py",
+                      "installer/package.py",
                      "tests/test_skill_roblox_devflow.py", "tests/project.luau", "tests/startup.luau", "tests/test_bootstrap.py"]:
             bundle.write(ROOT / name, name)
     with ZipFile(archive) as bundle:
