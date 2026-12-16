@@ -12,6 +12,11 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.8.1 — Optional companion (unreleased)
+
+- Select prompts for manual copying by default. Only **Copy with companion** and its retry contact the local clipboard service.
+- Managed installations can now request an update review through the agent directly from the update screen. **Install with companion** remains available for direct installation.
+
 ## 2.8.0 — Studio Only & Reliability
 
 - Promotion previews can exclude removed objects verified absent in both places, even when their feature names changed. Titles, notes, contributors and destination records use the reviewed changes; checkpoints retain the full source history.
