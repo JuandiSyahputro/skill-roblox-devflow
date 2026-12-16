@@ -50,19 +50,33 @@ Expect-Block { Test-DesktopAccess $false $false $false } 'Use an interactive'
 Expect-Block { Test-DesktopAccess $true $false $true } 'Elevation mismatch'
 Expect-Block { Test-DesktopAccess $true $true $false } 'Elevation mismatch'
 
-function Get-CommitState {
+function Request-DialogFocus($Dialog) {
+    $script:activations++
+    if ($Dialog -ne 'approved') { throw 'Unexpected target.' }
+    if ($scenario -eq 'denied') { throw 'Windows denied foreground activation.' }
+    $state.Foreground = $true
+}
+function Test-DialogFocus($Dialog) {
+    return ($Dialog -eq 'approved' -and $state.Foreground -and
+        !($scenario -eq 'lateLoss' -and $field.Writes))
+}
+function Get-CommitState([switch]$AllowBackground) {
     $script:reads++
+    if (!$AllowBackground -and !$state.Foreground) { throw 'Dialog focus changed.' }
     if ($script:reads -gt 1) {
         switch ($scenario) {
             'replaced' { $state.Key = 'different' }
+            'swapOnFocus' { $state.Key = 'different' }
+            'typedOnFocus' { $state.Field.Current.Value = 'Manual message' }
             'focus' { throw 'Dialog focus changed.' }
             'delayed' { $state.Enabled = $script:reads -ge 4 }
         }
     }
     return $state
 }
-function Test-Scenario($scenario, $expectedError, $writes, $calls) {
+function Test-Scenario($scenario, $expectedError, $writes, $calls, $activationsExpected=0) {
     $script:reads = 0
+    $script:activations = 0
     $field = [pscustomobject]@{ Current = @{Value=''}; Writes=0 }
     $field | Add-Member ScriptMethod SetValue {
         param($value)
@@ -75,19 +89,25 @@ function Test-Scenario($scenario, $expectedError, $writes, $calls) {
         $this.Calls++
         if ($scenario -eq 'uncertain') { throw 'Provider disconnected.' }
     }
-    $state = [pscustomobject]@{ Field=$field; Button=$button; Key='same'; Enabled=$scenario -notin 'disabled','delayed' }
+    $state = [pscustomobject]@{ Field=$field; Button=$button; Key='same'; Enabled=$scenario -notin 'disabled','delayed'
+        Dialog='approved'; Foreground=$scenario -notin 'background','denied','swapOnFocus','typedOnFocus','stale','existing' }
     if ($scenario -eq 'existing') { $field.Current.Value = 'Manual message' }
     if ($scenario -eq 'stale') { $state.Key = 'other' }
     $failure = ''
     try { $result = Invoke-ApprovedCommit 'same' 'MatchUI: Add spacing & preserve $text' }
     catch { $failure = $_.Exception.Message }
     if ($failure -notlike "$expectedError*" -or (!$expectedError -and ($failure -or $result -notlike 'SUBMIT REQUESTED*')) -or
-        $field.Writes -ne $writes -or $button.Calls -ne $calls) {
-        throw "$scenario failed: $failure; writes=$($field.Writes) calls=$($button.Calls)"
+        $field.Writes -ne $writes -or $button.Calls -ne $calls -or $script:activations -ne $activationsExpected) {
+        throw "$scenario failed: $failure; writes=$($field.Writes) calls=$($button.Calls) focus=$script:activations"
     }
     "PASS $scenario"
 }
 Test-Scenario normal '' 1 1
+Test-Scenario background '' 1 1 1
+Test-Scenario denied 'Windows denied foreground' 0 0 1
+Test-Scenario swapOnFocus 'Dialog or controls changed' 0 0 1
+Test-Scenario typedOnFocus 'Message already populated' 0 0 1
+Test-Scenario lateLoss 'Dialog focus changed' 1 0
 Test-Scenario delayed '' 1 1
 Test-Scenario stale 'Dialog or controls changed' 0 0
 Test-Scenario existing 'Message already populated' 0 0

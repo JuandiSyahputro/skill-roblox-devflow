@@ -20,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 
 
 def default_home():
@@ -98,6 +98,7 @@ def files():
     yield "studio-plugin/src/Project.luau"
     yield "automation/clipboard.py"
     yield "automation/macos/Commit.applescript"
+    yield "automation/macos/Commit.js"
     yield "automation/windows/Commit.ps1"
     yield "automation/windows/Test-Commit.ps1"
     yield "skills/skill-roblox-devflow/SKILL.md"
@@ -563,11 +564,179 @@ def task_cli(argv):
         lock.unlink()
 
 
+def draft_scan(universe, place):
+    """A changed editor buffer is a candidate, never proof of a Drafts row."""
+    return studio_header(universe, place) + """
+local editor = game:GetService("ScriptEditorService")
+local candidates, unreadable = {}, {}
+for _,class in {"Workspace","ReplicatedFirst","ReplicatedStorage","ServerScriptService","ServerStorage",
+    "StarterGui","StarterPack","StarterPlayer","SoundService","Lighting","TextChatService","Teams"} do
+    local service = game:FindFirstChildOfClass(class)
+    if not service then continue end
+    for _,item in service:GetDescendants() do
+        if item:IsA("LuaSourceContainer") and not item:IsDescendantOf(root) then
+            local ok,shared,buffer = pcall(function()
+                return item.Source,editor:GetEditorSource(item)
+            end)
+            if not ok then
+                table.insert(unreadable,item:GetFullName())
+            elseif shared ~= buffer then
+                table.insert(candidates,{path=item:GetFullName(),sharedBytes=#shared,editorBytes=#buffer})
+            end
+        end
+    end
+end
+return http:JSONEncode({universe=game.GameId,place=game.PlaceId,placeVersion=game.PlaceVersion,
+    developer=game:GetService("StudioService"):GetUserId(),environment=root:GetAttribute("Environment"),
+    version=root:GetAttribute("CurrentVersion"),flags=root.Configuration:GetAttributes(),
+    candidates=candidates,unreadable=unreadable})"""
+
+
+def draft_preview(data):
+    """Bind one agent decision to a reviewed Studio draft set, not a chat turn."""
+    release, flags = data["release"], data["flags"]
+    check_ids(release["universe"], release["place"])
+    if (not isinstance(data["studioId"], str) or not data["studioId"].strip()
+            or type(data["placeVersion"]) is not int or data["placeVersion"]<0):
+        raise ValueError("Verify the Edit session")
+    message = data["message"]
+    if not isinstance(message, str) or not message.strip() or len(message)>200 or not message.isprintable():
+        raise ValueError("Review the exact commit message")
+    if data["testsPassed"] is not True or not data["tests"].strip():
+        raise ValueError("Test the reviewed draft before requesting approval")
+    if release.get("verified") is not False or not isinstance(flags, dict):
+        raise ValueError("Pending drafts require an unverified release preview and live flags")
+    scope, existing = {}, []
+    for item in data["drafts"]:
+        path = item["path"]
+        parts = path.split("/")
+        if (len(parts)<2 or path in scope or any(not s.strip() or s in (".","..") for s in parts)
+                or parts[:2] in (["ServerStorage","SkillRobloxDevFlow"],["ServerStorage","DevFlow"],["ServerStorage","AI"])):
+            raise ValueError("Ambiguous or protected draft path")
+        before, after = item["before"], item["after"]
+        if before == after or not all(re.fullmatch("[a-f0-9]{64}", v) for v in (before,after)):
+            raise ValueError("Expected different shared and editor SHA-256 values")
+        if item["origin"] == "selected":
+            existing.append(path)
+        elif item["origin"] != "task":
+            raise ValueError("Exclude unrelated drafts; explicitly select existing drafts")
+        scope[path] = {"path":path,"before":before,"after":after}
+    if not scope:
+        raise ValueError("No reviewed drafts")
+    ordered = [scope[p] for p in sorted(scope)]
+    digest = sha(json.dumps(ordered,ensure_ascii=False,separators=(",",":")).encode())
+    request = dict(release,scopeDigest=digest)
+    preview = json.loads(studio_command(request["universe"],request["place"],request))
+    preview.pop("confirmation")
+    production = request["environment"]=="PRODUCTION"
+    commit = (not production and flags.get("AutoCommitScripts") is True
+              and flags.get("RequireCommitConfirmation") is True
+              and flags.get("AutoGenerateCommitMessage",True) is True)
+    version = (flags.get("RequireVersionConfirmation",True) is True
+               and flags.get("AutoGenerateReleaseNotes",True) is True)
+    actions = {}
+    if commit and version:
+        actions["both"] = "AutoCommit + AutoVersioning"
+    if commit:
+        actions["commit"] = "AutoCommit only"
+    if version:
+        actions["version"] = "AutoVersioning after manual commit"
+    if not actions:
+        raise ValueError("Manual completion required by project policy")
+    plan = {k:data[k] for k in ("studioId","placeVersion","flags","message","tests","testsPassed","drafts","release")}
+    tokens = {action:sha(encode([plan,action])) for action in actions}
+    return dict(preview, message=message, tests=data["tests"], drafts=ordered, selectedExisting=existing,
+                actions=actions, confirmations=tokens,
+                saveWithVersion=not production and flags.get("AutoSaveWithNotes") is True), request
+
+
+def draft_step(data, state, action=None, confirm=None):
+    """Issue each external operation once. Only observed results advance the receipt."""
+    preview, request = draft_preview(data)
+    if action is None and confirm is None:
+        return preview
+    if not confirm or preview["confirmations"].get(action) != confirm:
+        raise ValueError("Approval does not match the current draft, action or release")
+    state.mkdir(parents=True,exist_ok=True)
+    path = state / "pending.json"
+    lock = state / "operation.lock"
+    lock.open("x").close()
+    try:
+        raw = read(path)
+        receipt = json.loads(raw) if raw else None
+        evidence = data.get("evidence",{})
+        completed = state / (confirm+".done")
+        if any(read(state/(token+".done")) is not None for token in preview["confirmations"].values()):
+            raise ValueError("This action was already verified; do not repeat")
+        live = evidence.get("live",{})
+        if (any(live.get(k)!=request[k] for k in ("universe","place","developer","environment"))
+                or live.get("studioId")!=data["studioId"] or live.get("flags")!=data["flags"]
+                or live.get("version")!=(receipt.get("version",request["base"]) if receipt else request["base"])):
+            raise ValueError("Recheck live target, account, policy and version")
+        if not receipt:
+            if (evidence.get("active") is not True or evidence.get("idle") is not True
+                    or live.get("placeVersion")!=data["placeVersion"]
+                    or evidence.get("shared")!={d["path"]:d["before"] for d in data["drafts"]}
+                    or evidence.get("editor")!={d["path"]:d["after"] for d in data["drafts"]}
+                    or sorted(evidence.get("pending",[])) != sorted(d["path"] for d in data["drafts"])):
+                raise ValueError("Verify active Drafts Mode, idle dialog and exact selected pending rows")
+            if evidence.get("selectedExisting",[]) != preview["selectedExisting"]:
+                raise ValueError("Explicit approval required for each existing draft")
+            receipt = {"approval":confirm,"action":action,"phase":"verify-commit",
+                       "paths":sorted(evidence["pending"]),"scopeDigest":preview["scopeDigest"]}
+            write(path,encode(receipt),None)
+            return dict(receipt,next="manual-commit" if action=="version" else "commit-once",
+                        message=preview["message"])
+        if receipt["approval"] != confirm or receipt["action"] != action:
+            raise ValueError("Another approved operation is pending; reconcile it before continuing")
+        expected = {d["path"]:d["after"] for d in data["drafts"]}
+        if (evidence.get("pending") != [] or evidence.get("shared") != expected
+                or evidence.get("editor") != expected or evidence.get("idle") is not True):
+            raise ValueError("Commit not verified. Inspect Drafts and shared sources; do not resubmit.")
+        if receipt["phase"] == "verify-commit" and action != "commit":
+            request["verified"] = True
+            u,p = request["universe"],request["place"]
+            token = json.loads(studio_command(u,p,request))["confirmation"]
+            code = studio_command(u,p,request,confirm=token)
+            receipt.update(phase="verify-version",version=preview["version"],versionApproval=token)
+            write(path,encode(receipt),raw)
+            return dict(receipt,next="record-once",luau=code)
+        if action != "commit":
+            if (evidence.get("version") != receipt["version"] or evidence.get("linked") is not True
+                    or evidence.get("versionApproval") != receipt["versionApproval"]
+                    or evidence.get("scopeDigest") != receipt["scopeDigest"]):
+                raise ValueError("Verify the linked Studio version before continuing; do not record twice")
+            if preview["saveWithVersion"]:
+                if receipt["phase"]=="verify-version":
+                    prefix = f'[{request["environment"]}] v{receipt["version"]} '
+                    if (not evidence.get("title","").startswith(prefix)
+                            or not evidence.get("description","").startswith(preview["description"])):
+                        raise ValueError("Read back the recorded title and description")
+                    receipt.update(phase="verify-save", title=evidence["title"],description=evidence["description"])
+                    write(path,encode(receipt),raw)
+                    return dict(receipt,next="save-once")
+                if (evidence.get("saved") is not True or evidence.get("title") != receipt["title"]
+                        or evidence.get("description") != receipt["description"]
+                        or type(evidence.get("placeVersion")) is not int
+                        or evidence["placeVersion"]<=data["placeVersion"]
+                        or evidence["placeVersion"]!=live.get("placeVersion")):
+                    raise ValueError("Verify Version History; do not save twice")
+        if read(path)!=raw:
+            raise ValueError("Concurrent operation")
+        write(completed,encode({"action":action,"version":receipt.get("version")}),None)
+        path.unlink()
+        return {"next":"complete","action":action,"version":receipt.get("version"),
+                "saved":receipt["phase"]=="verify-save"}
+    finally:
+        lock.unlink()
+
+
 def main():
     if sys.argv[1:2] == ["task"]:
         return task_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "draft-scan", "draft", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("--action", choices=["commit","version","both"], help="Approved Studio draft choice")
     parser.add_argument("--backup", type=Path, help="Verified destination .rbxl or .rbxlx backup")
     parser.add_argument("--since", default="0.0.0", help="Exclusive version baseline for notes")
     parser.add_argument("--language", choices=["en","id"], default="en", help="Aggregate notes language")
@@ -593,7 +762,7 @@ def main():
         target = Path(os.path.abspath(args.home or default_home())) / relative
         print(upgrade_workspace(source, target, args.confirm))
         return
-    if args.confirm is not None and args.command not in ("migrate", "promote", "record"):
+    if args.confirm is not None and args.command not in ("migrate", "promote", "record", "draft"):
         parser.error("--confirm is only valid for migration, promotion or recording")
     if args.local_id is not None and args.command not in ("local", "migrate"):
         parser.error("Local workspaces cannot use cloud commands")
@@ -610,9 +779,19 @@ def main():
         print(encode(diagnose()).decode())
         return
     check_ids(args.universe, args.place)
+    if args.command=="draft-scan":
+        sys.stdout.buffer.write(draft_scan(args.universe,args.place).encode())
+        return
     data = None
-    if args.command in ("sync", "record", "notes", "promote", "verify-promotion"):
+    if args.command in ("sync", "record", "draft", "notes", "promote", "verify-promotion"):
         data = json.loads(args.input.read_text(encoding="utf-8-sig") if args.input else sys.stdin.buffer.read())
+    if args.command == "draft":
+        release = data["release"]
+        if (args.universe,args.place) != (release["universe"],release["place"]):
+            raise ValueError("Wrong draft target")
+        state = check_path(Path.home()/".skill-roblox-devflow/drafts"/str(args.universe)/str(args.place)/str(release["developer"]))
+        sys.stdout.buffer.write(encode(draft_step(data,state,args.action,args.confirm)))
+        return
     if args.command in ("promote", "verify-promotion"):
         dst = data["destination"]
         if (args.universe, args.place) != (dst["universe"], dst["place"]):

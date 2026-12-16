@@ -316,7 +316,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.6.0"
+local toolVersion = "2.7.0"
 local http = game:GetService("HttpService")
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
@@ -645,6 +645,19 @@ local function device(root, status)
     row("Check Drafts Mode",drafts,not status)
     row("Connect your agent",connect,status~=nil)
     section("Release tools")
+    row("Review script drafts",function()
+        if not stillCurrent() then return end
+        local previous = returning("Review script drafts",home)
+        page("Finish script changes",previous,"SCRIPT DRAFTS")
+        row("Send this prompt to your agent. Choose the scripts to review, then approve the exact changes in chat.")
+        if root:GetAttribute("Environment")=="PRODUCTION" then
+            note("Production requires manual commits and saves.",colors.warning)
+        else
+            note("AutoCommit shares the selected scripts. AutoVersioning records the release after the commit is verified.")
+        end
+        agentPrompt(string.format("Load skill-roblox-devflow. Review pending script drafts for %s, universe %.0f, place %.0f. Let me select existing drafts, show the exact diff, tests, message and version, then offer AutoCommit and AutoVersioning. Execute my approved choice and verify each step. Do not publish.",root:GetAttribute("Environment"),game.GameId,game.PlaceId))
+        row("Back",previous)
+    end)
     row("Release Manager",function()
         releaseManager(root,stillCurrent,returning("Release Manager",home))
     end)

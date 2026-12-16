@@ -1,5 +1,7 @@
 # Validation and troubleshooting
 
+Check Drafts Mode with Experience Settings initially closed. Confirm the agent closes the clean window and verifies its absence before replying, including when the action incorrectly reports “already closed”. Repeat with settings already open and with pending changes: the agent must leave both intact.
+
 In a disposable Studio session open **DevFlow updates → Check now**. Compare the stable version with `bootstrap/update.py --check`. Test daily checks off, manual refresh, offline access, skip, reminder and Back. Use a temporary installation for upgrade tests. Verify the reviewed version and digest, workspace inclusion, unchanged snapshots and conflicting-edit refusal.
 
 In a disposable place, open a prompt without clicking it and confirm no clipboard request is made. Test **Copy prompt** with the paired companion on macOS and Windows. Paste into a blank editor and compare the full text. Stop the companion, click again and check that the prompt is selected for manual copy. Test denied localhost access and confirm **Copied!** never appears on failure.
@@ -19,6 +21,7 @@ Before deployment use a **disposable saved development place** and a separate ac
 3. For legacy adoption, use a copy. Confirm original logs remain, version and matching flags carry over, a second writer is disabled, and no other place is touched.
 4. Test a read-only question, Keep Draft and Review Changes. None should create a version. Test an approved whitespace-only diff with an unrelated draft present. Only the approved row may be selected. Recheck its shared source and the untouched draft. Verify the username folder, SourceEntry, one semantic increment, one save, no publish.
 5. On Windows run `automation/windows/Test-Commit.ps1` with Desktop PowerShell 5.1. Check real modal identity and writable ValuePattern using Accessibility Insights if necessary. On macOS verify Accessibility and Automation for the process actually hosting the agent. Use manual completion for unsupported/localized dialogs. Never retry a pending submission.
+   With two Studio processes, background a new approved test dialog. Confirm `check` leaves focus unchanged and `submit` targets only the matching process and dialog. Verify one submission and exact shared source. Separately test denied activation and a changed dialog: neither should receive text or submit.
 6. Test PRODUCTION on a disposable profile: both automation steps must remain manual. Simulate a conflicting release and make sure the agent stops before saving. A failed notes edit is not a reason to create a second save.
 
 If the toolbar is missing check the local Plugins folder, restart Studio in Edit mode and inspect Output. If the command says “Wrong Studio target”, refresh the Studio session list; never edit the command to bypass the check. An unsupported schema or duplicate target needs a maintainer's review.

@@ -12,6 +12,16 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.7.0 — Draft decisions
+
+- Read macOS commit dialogs directly through Accessibility. For new approved commits, activate only the verified Studio process and recheck the modal before submission.
+- Find Windows commit dialogs in the background and request focus once for the verified window. Stop if Windows denies activation or the controls change.
+
+- Close and verify the Experience Settings window after agent checks. Preserve windows already open and any unsaved changes.
+
+- Ask about AutoCommit and AutoVersioning after Studio script tasks. Keep the approved scope across replies, check shared source before versioning and verify each requested step.
+- Start a fresh review of explicitly selected existing drafts from **Release tools → Review script drafts**. Unrelated drafts remain excluded.
+
 ## 2.6.0 — Smart Task Completion
 
 - Review task-owned changes and test results in agent chat. Choose commit, version, both, review or keep as applicable.

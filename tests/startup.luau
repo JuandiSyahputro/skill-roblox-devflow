@@ -228,6 +228,15 @@ choose("Review setup")
 assert(visible("I finished local setup"))
 choose("Back")
 choose("Back")
+choose("Review script drafts")
+assert(visible("Finish script changes"))
+local reviewed = false
+for _,item in objects do
+    if item.Parent and item.kind=="TextBox" and item.Text:find("ALPHA, universe 101, place 202")
+        and item.Text:find("AutoCommit and AutoVersioning") then reviewed=true end
+end
+assert(reviewed and not plugin.acknowledged)
+choose("Back")
 choose("Release Manager")
 assert(visible("No recorded releases yet."))
 choose("Compare ALPHA → BETA")

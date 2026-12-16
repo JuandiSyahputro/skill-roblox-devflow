@@ -207,7 +207,7 @@ Wait for my approval before committing.
 
 ## Finish a development task
 
-With the v2.6 skill active, your agent should ask what to do after a successful change. The prompt appears in the **agent chat**. It lists the files or Studio objects that changed, test results, a message and a suggested version. For example:
+With the skill active, your agent asks what to do after a successful change. The prompt appears in the **agent chat**. It lists the files or Studio objects that changed, test results, a message and a suggested version. For example:
 
 > Added `Rewards.luau` and updated `Main.luau`. Reward tests passed.
 >
@@ -217,7 +217,8 @@ With the v2.6 skill active, your agent should ask what to do after a successful 
 
 Choose **Review changes** to inspect the diff. **Keep changes** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
 
-- **Studio:** Pending drafts must be committed and verified before versioning. For already shared changes the agent asks about versioning directly. Production commits and saves remain manual.
+- **Studio:** After a script task the agent compares editor and shared text and checks the Drafts panel. Choose **AutoCommit + AutoVersioning** to share the reviewed scripts, verify them and record one release, **AutoCommit only** to stop after sharing, or **AutoVersioning after manual commit** to commit yourself first. The agent must carry out the choice or identify the blocked step. Production commits and saves remain manual.
+- **Existing drafts:** In **Release tools → Review script drafts**, send the prompt to your agent. Select the exact paths, review the full changes, then approve the action. A follow-up reply does not turn a reviewed task draft into an unrelated edit.
 - **Local files and Rojo:** The helper tracks additions, edits and deletions. **Auto-Version only** records a private local checkpoint without Git. In Git projects the agent can also commit just the approved files. No automatic push or tag.
 - **Hybrid:** Studio and local files have separate approvals and histories.
 

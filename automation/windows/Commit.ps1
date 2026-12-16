@@ -49,23 +49,54 @@ function Get-Pattern($Element, $Pattern, $Label) {
     return $result
 }
 
-function Get-CommitDialog {
+function Get-FocusedDialog {
     $node = [System.Windows.Automation.AutomationElement]::FocusedElement
     $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
     for ($depth = 0; $depth -lt 64 -and $null -ne $node; $depth++) {
         if ($node.Current.ProcessId -ne $studio.Id) { break }
         if ($node.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) {
-            $titles = 'Commit Draft','Commit Drafts','Commit Scripts','Commit Script Changes'
-            if ($node.Current.Name -notin $titles) { break }
-            $window = Get-Pattern $node ([System.Windows.Automation.WindowPattern]::Pattern) 'WindowPattern'
-            if ($window.Current.IsModal -and $node.Current.IsEnabled -and !$node.Current.IsOffscreen) {
-                return $node
-            }
-            break
+            return $node
         }
         $node = $walker.GetParent($node)
     }
-    throw 'Focus a supported Roblox Studio commit dialog.'
+    return $null
+}
+
+function Get-CommitDialog {
+    # Owned dialogs can appear under the Studio window or as desktop children.
+    $filter = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$studio.Id)
+    $found = @{}
+    foreach ($parent in @([System.Windows.Automation.AutomationElement]::RootElement, $window)) {
+        foreach ($node in $parent.FindAll([System.Windows.Automation.TreeScope]::Children, $filter)) {
+            if ($node.Current.ControlType -ne [System.Windows.Automation.ControlType]::Window -or
+                $node.Current.ProcessId -ne $studio.Id -or
+                $node.Current.Name -notin 'Commit Draft','Commit Drafts','Commit Scripts','Commit Script Changes') { continue }
+            $pattern = Get-Pattern $node ([System.Windows.Automation.WindowPattern]::Pattern) 'WindowPattern'
+            if ($pattern.Current.IsModal -and $node.Current.IsEnabled -and !$node.Current.IsOffscreen) {
+                $found[(Get-ElementKey $node)] = $node
+            }
+        }
+    }
+    if ($found.Count -ne 1) { throw "Expected one visible Studio commit modal; found $($found.Count)." }
+    return @($found.Values)[0]
+}
+
+function Test-DialogFocus($Dialog) {
+    $focused = Get-FocusedDialog
+    return ($null -ne $focused -and [System.Windows.Automation.Automation]::Compare($Dialog, $focused) -and
+        [DevFlowAccess]::Foreground($Dialog.Current.NativeWindowHandle, $studio.Id))
+}
+
+function Request-DialogFocus($Dialog) {
+    if ($studio.HasExited -or ![DevFlowAccess]::Activate($Dialog.Current.NativeWindowHandle, $studio.Id)) {
+        throw 'Windows denied foreground activation. Complete the existing dialog manually.'
+    }
+    for ($i = 0; $i -lt 10; $i++) {
+        if (Test-DialogFocus $Dialog) { return }
+        Start-Sleep -Milliseconds 75
+    }
+    throw 'Dialog focus could not be verified.'
 }
 
 function Get-Controls($dialog, $type) {
@@ -81,7 +112,7 @@ function Get-ElementKey($Element) {
     return ($ids -join '.')
 }
 
-function Get-CommitState {
+function Get-CommitState([switch]$AllowBackground) {
     if ($studio.HasExited) { throw 'Studio exited.' }
     $dialog = Get-CommitDialog
     $fields = @(foreach ($kind in @([System.Windows.Automation.ControlType]::Edit,
@@ -101,16 +132,24 @@ function Get-CommitState {
     $key = @($studio.StartTime.Ticks, $dialog.Current.NativeWindowHandle,
         ($dialog.Current.Name -replace ' ',''), (Get-ElementKey $dialog),
         (Get-ElementKey $fields[0]), (Get-ElementKey $buttons[0]), $buttons[0].Current.Name) -join ':'
-    if (![System.Windows.Automation.Automation]::Compare($dialog, (Get-CommitDialog))) {
-        throw 'Dialog focus changed.'
-    }
-    return [pscustomobject]@{ Key=$key; Field=$field; Button=$button; Enabled=$buttons[0].Current.IsEnabled }
+    if (![DevFlowAccess]::Owned($dialog.Current.NativeWindowHandle, $studio.Id)) { throw 'Invalid dialog owner.' }
+    $foreground = Test-DialogFocus $dialog
+    if (!$AllowBackground -and !$foreground) { throw 'Dialog focus changed.' }
+    return [pscustomobject]@{ Key=$key; Field=$field; Button=$button; Enabled=$buttons[0].Current.IsEnabled
+        Dialog=$dialog; Foreground=$foreground }
 }
 
 function Invoke-ApprovedCommit($ExpectedKey, $Text) {
-    $state = Get-CommitState
+    $state = Get-CommitState -AllowBackground
     if (![string]::Equals($ExpectedKey, $state.Key, [StringComparison]::Ordinal)) { throw 'Dialog or controls changed.' }
     if ($state.Field.Current.Value -cne '') { throw 'Message already populated. Review manually.' }
+    if (!$state.Foreground) {
+        Request-DialogFocus $state.Dialog
+        $state = Get-CommitState
+        if ($state.Key -cne $ExpectedKey) { throw 'Dialog or controls changed.' }
+        if ($state.Field.Current.Value -cne '') { throw 'Message already populated. Review manually.' }
+    }
+    if (!(Test-DialogFocus $state.Dialog)) { throw 'Dialog focus changed.' }
     $state.Field.SetValue($Text)
     # Some providers enable Commit asynchronously. Only read while waiting.
     for ($i = 0; $i -lt 10; $i++) {
@@ -123,6 +162,7 @@ function Invoke-ApprovedCommit($ExpectedKey, $Text) {
             throw 'Message readback mismatch. Review manually.'
         }
         if ($current.Enabled) {
+            if (!(Test-DialogFocus $current.Dialog)) { throw 'Dialog focus changed.' }
             $current.Button.Invoke()
             return 'SUBMIT REQUESTED: verify draft removal and shared source in Studio.'
         }
@@ -144,6 +184,22 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 public static class DevFlowAccess {
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint owner);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hwnd);
+    public static bool Owned(int handle, int pid) {
+        uint owner;
+        return handle != 0 && GetWindowThreadProcessId(new IntPtr(handle), out owner) != 0 && owner == pid;
+    }
+    public static bool Foreground(int handle, int pid) {
+        return Owned(handle, pid) && GetForegroundWindow() == new IntPtr(handle);
+    }
+    public static bool Activate(int handle, int pid) {
+        return Owned(handle, pid) && SetForegroundWindow(new IntPtr(handle));
+    }
     [DllImport("kernel32.dll", SetLastError=true)]
     static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("advapi32.dll", SetLastError=true)]
@@ -189,7 +245,7 @@ public static class DevFlowAccess {
     throw
 }
 if ($Mode -eq 'check') {
-    $state = Get-CommitState
+    $state = Get-CommitState -AllowBackground
     if ($state.Field.Current.Value -cne '') { throw 'Message already populated. Review manually.' }
     "READY: PID $($studio.Id) DialogId $($state.Key)"
     return

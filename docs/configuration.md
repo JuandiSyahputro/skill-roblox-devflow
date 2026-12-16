@@ -47,6 +47,8 @@ The installed skill lives in `.agents/skills/skill-roblox-devflow`. Open that pr
 
 ### Task confirmation (v2.6)
 
+Starting in v2.7, `draft-scan` emits read-only Studio inspection code. `draft` produces action-specific previews and verifies progress for approved drafts. Follow the [draft decision procedure](../skills/skill-roblox-devflow/references/workflow.md#draft-decision). The agent operates Studio; the CLI does not click buttons. The current phase is stored privately under `~/.skill-roblox-devflow/drafts/<universe>/<place>/<developer>/pending.json`. Never clear an interrupted operation to retry automatically. Inspect the shared sources, Drafts, linked record and Version History first. Completed decisions leave a local receipt to prevent reissuing the same operation.
+
 New Studio profiles enable `AutoDetectChanges`, `PromptAfterChanges`, `RequireVersionConfirmation`, `IncludeNewFiles`, `AutoGenerateCommitMessage` and `AutoGenerateReleaseNotes`. `IncludePreExistingChanges` and `AutoGitPush` are false. These are agent preferences. Missing new preferences use these defaults without rewriting older profiles. Disabling a confirmation requirement never grants permission to act silently.
 
 `snapshot` prints Luau for Studio MCP. **`record` now returns a JSON preview by default.** Replace the example `scopeDigest` with the actual task diff SHA-256. After approval and shared-source verification repeat with `verified:true` and `--confirm TOKEN` to emit Luau. Changes to the target, content, handover or proposed version invalidate the token. Tokens bind the preview; they do not prove consent. Promotions retain their own approval procedure.

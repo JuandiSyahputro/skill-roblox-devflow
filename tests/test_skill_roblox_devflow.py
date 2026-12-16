@@ -50,6 +50,83 @@ class SkillRobloxDevFlow(unittest.TestCase):
         self.task("keep")
         self.assertEqual(len(self.task("history")),1)
 
+    def draft_case(self):
+        release = json.loads((tool.ROOT/"examples/release.json").read_bytes())
+        path = "ServerScriptService/Queue"
+        flags = dict(AutoCommitScripts=True,RequireCommitConfirmation=True,AutoSaveWithNotes=True)
+        live = {k:release[k] for k in ("universe","place","developer","environment")}
+        live.update(version=release["base"],studioId="session",flags=flags,placeVersion=15)
+        return dict(release=release,studioId="session",flags=flags,placeVersion=15,
+                    tests="Timer test passed",testsPassed=True,message="Queue: Add timer",
+                    drafts=[dict(path=path,before="a"*64,after="b"*64,origin="selected")],
+                    evidence=dict(live=live,active=True,idle=True,pending=[path],
+                                  shared={path:"a"*64},editor={path:"b"*64}))
+
+    def test_draft_combined_requires_each_live_result(self):
+        data = self.draft_case()
+        ev = data["evidence"]
+        preview = tool.draft_step(data,self.root)
+        self.assertFalse(self.root.exists())
+        self.assertEqual(set(preview["actions"]),{"both","version","commit"})
+        def step():
+            return tool.draft_step(data,self.root,"both",preview["confirmations"]["both"])
+        with self.assertRaisesRegex(ValueError,"existing"):
+            step()
+        ev["selectedExisting"] = preview["selectedExisting"]
+        ev["active"] = False
+        with self.assertRaisesRegex(ValueError,"active"):
+            step()
+        ev["active"] = True
+        self.assertEqual(step()["next"],"commit-once")
+        with self.assertRaisesRegex(ValueError,"not verified"):
+            step()
+        ev["pending"] = []
+        with self.assertRaisesRegex(ValueError,"not verified"):
+            step()
+        ev["shared"] = ev["editor"]
+        record = step()
+        self.assertEqual(record["next"],"record-once")
+        self.assertIn("Project.record",record["luau"])
+        with self.assertRaises(ValueError):
+            step()
+        ev["live"]["version"] = record["version"]
+        ev.update(version=record["version"],versionApproval=record["versionApproval"],
+                  scopeDigest=record["scopeDigest"],linked=True,title="[ALPHA] v0.1.0 Queue",description=preview["description"])
+        self.assertEqual(step()["next"],"save-once")
+        with self.assertRaisesRegex(ValueError,"Version History"):
+            step()
+        ev.update(saved=True,placeVersion=16)
+        ev["live"]["placeVersion"]=16
+        self.assertTrue(step()["saved"])
+        with self.assertRaisesRegex(ValueError,"already verified"):
+            step()
+
+    def test_draft_scoped_commit_and_manual_version(self):
+        data = self.draft_case()
+        data["drafts"][0]["origin"]="task"
+        plan = tool.draft_step(data,self.root)
+        token = plan["confirmations"]["commit"]
+        with self.assertRaises(ValueError):
+            tool.draft_step(data,self.root,"both",token)
+        with self.assertRaises(ValueError):
+            tool.draft_step(dict(data,message="different"),self.root,"commit",token)
+        ev = data["evidence"]
+        ev["live"]["developer"]=404
+        with self.assertRaises(ValueError):
+            tool.draft_step(data,self.root,"commit",token)
+        ev["live"]["developer"]=303
+        self.assertEqual(tool.draft_step(data,self.root,"commit",token)["next"],"commit-once")
+        ev.update(shared=ev["editor"],pending=[])
+        result = tool.draft_step(data,self.root,"commit",token)
+        self.assertEqual(result,dict(next="complete",action="commit",version=None,saved=False))
+        data = self.draft_case()
+        data["release"]["environment"]=data["evidence"]["live"]["environment"]="PRODUCTION"
+        manual = tool.draft_step(data,self.root)
+        self.assertEqual(list(manual["actions"]),["version"])
+        self.assertFalse(manual["saveWithVersion"])
+        data["evidence"]["selectedExisting"]=manual["selectedExisting"]
+        self.assertEqual(tool.draft_step(data,self.root,"version",manual["confirmations"]["version"])["next"],"manual-commit")
+
     @unittest.skipUnless(shutil.which("git"),"Git unavailable")
     def test_git_task_isolates_other_work(self):
         self.root.mkdir()
@@ -364,6 +441,9 @@ class SkillRobloxDevFlow(unittest.TestCase):
         request = json.loads((tool.ROOT / "examples/release.json").read_bytes())
         request.update(verified=True,scopeDigest="a"*64,details='Bukti: "berhasil" \\n 🏁')
         paths = list((tool.ROOT / "studio-plugin/src").glob("*.luau"))
+        scan = self.root.parent/"draft-scan.luau"
+        scan.write_text(tool.draft_scan(101,202),encoding="utf-8")
+        paths.append(scan)
         for name, data in (("record",request),("snapshot",None),("history",None)):
             path = self.root.parent / (name+".luau")
             token = json.loads(tool.studio_command(101,202,data))["confirmation"] if data else None
