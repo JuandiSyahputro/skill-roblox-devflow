@@ -390,7 +390,7 @@ local function updates(back,failed)
     local function check()
         if checking then return end
         checking = true
-        screen("Checking GitHub…",back)
+        screen("Checking Updated…",back)
         row("Looking for the latest stable release. You can keep working.")
         local marker = row("Back",back)
         local ok,result = pcall(checkStable)
