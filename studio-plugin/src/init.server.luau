@@ -58,7 +58,11 @@ projectName.Position, projectName.Size = UDim2.new(0,32,0,0),UDim2.new(1,-32,1,0
 projectName.TextColor3, projectName.Font, projectName.TextSize = colors.text,Enum.Font.GothamMedium,15
 projectName.TextXAlignment, projectName.TextTruncate = Enum.TextXAlignment.Left,Enum.TextTruncate.AtEnd
 projectName.Parent = header
-chrome("KeyboardHelp","↑ ↓   Navigate      Enter   Choose      ←   Back",UDim2.new(0,0,1,-32),32)
+local keyboardHelp = chrome("KeyboardHelp","",UDim2.new(0,0,1,-32),32)
+local indonesian = plugin:GetSetting("DevFlowLanguage") == "id"
+local function tr(en, id)
+    return if indonesian then id else en
+end
 local panel = Instance.new("ScrollingFrame")
 panel.Name = "Page"
 panel.Position, panel.Size = UDim2.new(0,0,0,44),UDim2.new(1,0,1,-76)
@@ -198,7 +202,8 @@ end
 -- Populated only in the local managed plugin. Standalone models use selection.
 local clipboardKey = ""
 local function agentPrompt(text)
-    section("Prompt for your AI agent")
+    section(tr("Prompt for your AI agent","Prompt untuk agen AI"))
+    if indonesian then text ..= " Jawab dalam bahasa Indonesia." end
     local box = row(text,nil,nil,true)
     promptBox = box
     box.ClearTextOnFocus = false
@@ -232,8 +237,8 @@ local function agentPrompt(text)
         box:CaptureFocus()
         task.defer(selectAll)
     end
-    row("Select prompt",selectPrompt,true)
-    local hint = row("Press ⌘C or Ctrl+C to copy, then paste into your agent.")
+    row(tr("Select prompt","Pilih prompt"),selectPrompt,true)
+    local hint = row(tr("Press ⌘C or Ctrl+C to copy, then paste into your agent.","Tekan ⌘C atau Ctrl+C, lalu tempel di chat agen."))
     hint.TextSize = 13
     if #clipboardKey ~= 64 then return end
     local button
@@ -241,7 +246,7 @@ local function agentPrompt(text)
     local function copy()
         if busy or promptBox ~= box or not widget.Enabled then return end
         busy = true
-        button.Text = "Copying…"
+        button.Text = tr("Copying…","Menyalin…")
         local ok, response = pcall(function()
             return game:GetService("HttpService"):RequestAsync({
                 Url="http://127.0.0.1:48763/v1/copy", Method="POST", Body=text,
@@ -255,17 +260,17 @@ local function agentPrompt(text)
         busy = false
         if promptBox ~= box or not widget.Enabled then return end
         if ok and response.Success and response.StatusCode==200 and response.Body=="copied:"..clipboardKey:sub(33) then
-            button.Text = "Copied!"
-            hint.Text = "Paste into your agent with ⌘V or Ctrl+V."
+            button.Text = tr("Copied!","Disalin!")
+            hint.Text = tr("Paste into your agent with ⌘V or Ctrl+V.","Tempel di chat agen dengan ⌘V atau Ctrl+V.")
             hint.TextColor3 = colors.mint
             return
         end
-        button.Text = "Retry copy"
-        hint.Text = "Automatic copy unavailable. Select the prompt and press ⌘C or Ctrl+C."
+        button.Text = tr("Retry copy","Coba salin lagi")
+        hint.Text = tr("Automatic copy unavailable. Select the prompt and press ⌘C or Ctrl+C.","Pilih prompt lalu tekan ⌘C atau Ctrl+C untuk menyalin manual.")
         hint.TextColor3 = colors.muted
         if current == index + 1 then selectPrompt() end
     end
-    button = row("Copy with companion",copy)
+    button = row(tr("Copy with companion","Salin dengan companion"),copy)
 end
 
 local function close() widget.Enabled = false end
@@ -279,6 +284,7 @@ local function page(heading, back, group, step)
     order = 0
     panel.CanvasPosition = Vector2.zero
     projectName.Text = game.Name
+    keyboardHelp.Text = tr("↑ ↓   Navigate      Enter   Choose      ←   Back","↑ ↓   Navigasi      Enter   Pilih      ←   Kembali")
     local context = row((group or "DEVFLOW") .. (if step then "    /    STEP "..step.." OF 3" else ""))
     context.Name, context.TextColor3, context.Font, context.TextSize = "Context",colors.mint,Enum.Font.GothamBold,12
     inset(context,0,6)
@@ -316,7 +322,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.8.1"
+local toolVersion = "2.9.0"
 local http = game:GetService("HttpService")
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
@@ -519,43 +525,58 @@ local function releaseManager(root, stillCurrent, back)
     local version = root:GetAttribute("CurrentVersion")
     local target = ({ALPHA="BETA", BETA="PRODUCTION"})[environment]
     local function refresh() releaseManager(root,stillCurrent,back) end
-    page("Release Manager",back,"PROJECT TOOLS")
+    local backLabel = tr("Back","Kembali")
+    page("Release Manager",back,tr("PROJECT TOOLS","ALAT PROYEK"))
     note(environment.."    /    v"..version,colors.mint)
     if target then
-        local compare = "Compare "..environment.." → "..target
-        row("Review changes before moving them to "..target..".")
+        local compare = tr("Compare ","Bandingkan ")..environment.." → "..target
+        row(tr("Compare first. Nothing moves without approval.","Bandingkan dahulu. Transfer perlu persetujuan."))
         row(compare,function()
             if not stillCurrent() then return end
             local previous = returning(compare,refresh)
-            page("Preview promotion",previous,"RELEASE MANAGER")
+            page(tr("Preview promotion","Pratinjau promosi"),previous,"RELEASE MANAGER")
             note(environment.." v"..version.." → "..target,colors.mint)
-            row("Open both places. Send this prompt to compare changes, release notes and the backup plan. This preview is read-only.")
-            if target=="PRODUCTION" then note("Production commits and saves are manual.",colors.warning) end
-            agentPrompt(string.format("Load skill-roblox-devflow. Preview %s to %s promotion from universe %.0f, place %.0f, v%s. Verify both Edit sessions and compare checkpoints, pending changes and contributors. Show the title, description and backup plan. Do not write, save or publish.",environment,target,game.GameId,game.PlaceId,version))
-            row("Back",previous)
+            row(tr("Open both places for a read-only comparison. No backup is needed for this preview.",
+                "Buka kedua place untuk perbandingan hanya baca. Pratinjau ini tidak memerlukan cadangan."))
+            section(tr("If you proceed","Jika dilanjutkan"))
+            row(tr("Verify a full destination backup → approve the transfer → review any script commits separately → verify one save.",
+                "Verifikasi cadangan lengkap tujuan → setujui transfer → tinjau commit skrip secara terpisah → verifikasi satu penyimpanan."))
+            if target=="PRODUCTION" then
+                note(tr("Production commits and saves are manual.","Commit dan penyimpanan PRODUCTION dilakukan manual."),colors.warning)
+            end
+            agentPrompt(string.format(tr(
+                "Load skill-roblox-devflow. Preview %s to %s promotion from universe %.0f, place %.0f, v%s. Verify both Edit sessions and compare checkpoints, pending changes and contributors. Show the title, description and backup plan. Do not write, save or publish.",
+                "Muat skill-roblox-devflow. Tinjau promosi %s ke %s dari universe %.0f, place %.0f, v%s. Verifikasi kedua sesi Edit, bandingkan checkpoint, perubahan tertunda dan kontributor. Tampilkan judul, deskripsi dan rencana pencadangan. Jangan mengubah, menyimpan atau menerbitkan apa pun."),environment,target,game.GameId,game.PlaceId,version))
+            row(backLabel,previous)
         end,true)
     end
-    row("Preview release notes",function()
+    local previewLabel = tr("Preview release notes","Pratinjau catatan rilis")
+    row(previewLabel,function()
         if not stillCurrent() then return end
-        local previous = returning("Preview release notes",refresh)
-        page("Preview release notes",previous,"RELEASE MANAGER")
-        row("Ask your agent for a title and description. This preview won’t save or publish anything.")
-        agentPrompt(string.format("Load skill-roblox-devflow. Generate a version title and description from all recorded %s changes for universe %.0f, place %.0f. Flag gaps. Preview only; do not save.",environment,game.GameId,game.PlaceId))
-        row("Back",previous)
+        local previous = returning(previewLabel,refresh)
+        page(previewLabel,previous,"RELEASE MANAGER")
+        row(tr("Ask your agent for a title and description. This preview won’t save or publish anything.",
+            "Minta judul dan deskripsi dari agen. Pratinjau tidak menyimpan atau menerbitkan perubahan."))
+        agentPrompt(string.format(tr(
+            "Load skill-roblox-devflow. Generate a version title and description from all recorded %s changes for universe %.0f, place %.0f. Flag gaps. Preview only; do not save.",
+            "Muat skill-roblox-devflow. Buat judul dan deskripsi versi dari semua perubahan %s yang tercatat untuk universe %.0f, place %.0f. Tandai riwayat yang hilang. Hanya pratinjau, jangan simpan."),environment,game.GameId,game.PlaceId))
+        row(backLabel,previous)
     end)
-    row("Rollback guidance",function()
-        local previous = returning("Rollback guidance",refresh)
-        page("Before restoring a save",previous,"RELEASE MANAGER")
-        section("1. Pause team edits")
-        row("Check pending drafts, the destination IDs and the backup checksum.")
-        section("2. Compare a local copy")
-        row("In Window → Version History, open a local copy of the last good save. Check for newer work you need to keep.")
-        section("3. Get approval to restore")
-        row("After restoring, check DevFlow history and workspace snapshots again.")
-        row("Back",previous)
+    local rollback = tr("Rollback guidance","Panduan pemulihan")
+    row(rollback,function()
+        local previous = returning(rollback,refresh)
+        page(tr("Before restoring a save","Sebelum memulihkan versi"),previous,"RELEASE MANAGER")
+        section(tr("1. Pause team edits","1. Hentikan penyuntingan sementara"))
+        row(tr("Check pending drafts, the destination IDs and the backup checksum.","Periksa draf tertunda, ID tujuan dan checksum cadangan."))
+        section(tr("2. Compare a local copy","2. Bandingkan salinan lokal"))
+        row(tr("In Window → Version History, open a local copy of the last good save. Check for newer work you need to keep.",
+            "Di Window → Version History, buka salinan lokal versi terakhir yang baik. Periksa perubahan baru yang harus dipertahankan."))
+        section(tr("3. Get approval to restore","3. Minta persetujuan pemulihan"))
+        row(tr("After restoring, check DevFlow history and workspace snapshots again.","Setelah pemulihan, periksa kembali riwayat DevFlow dan snapshot workspace."))
+        row(backLabel,previous)
     end)
-    row("Back to device setup",back)
-    section("Recorded releases")
+    row(tr("Back to overview","Kembali ke ringkasan"),back)
+    section(tr("Recorded releases","Riwayat rilis"))
     local versions = root.Versions:GetChildren()
     table.sort(versions,function(a,b)
         local function keyFor(name)
@@ -563,19 +584,19 @@ local function releaseManager(root, stillCurrent, back)
         end
         return keyFor(a.Name)>keyFor(b.Name)
     end)
-    if #versions==0 then row("No recorded releases yet.") end
+    if #versions==0 then row(tr("No recorded releases yet.","Belum ada rilis tercatat.")) end
     for _,entry in versions do
         if entry:IsA("StringValue") then
             row(entry:GetAttribute("Title") or entry.Name,function()
                 if not stillCurrent() or entry.Parent~=root.Versions then return end
                 local previous = returning(entry:GetAttribute("Title") or entry.Name,refresh)
-                page(entry:GetAttribute("Title") or entry.Name,previous,"RELEASE DETAILS")
+                page(entry:GetAttribute("Title") or entry.Name,previous,tr("RELEASE DETAILS","DETAIL RILIS"))
                 local notes = entry:FindFirstChild("ReleaseNotes")
                 row(if notes and notes:IsA("StringValue") then notes.Value else entry.Value)
                 if entry:GetAttribute("SourceDigest") then
-                    row(string.format("Source: %.0f / %.0f\nVerify the save in Version History.",entry:GetAttribute("SourceUniverseId"),entry:GetAttribute("SourcePlaceId")))
+                    row(string.format(tr("Source: %.0f / %.0f\nVerify the save in Version History.","Sumber: %.0f / %.0f\nPeriksa hasil penyimpanan di Version History."),entry:GetAttribute("SourceUniverseId"),entry:GetAttribute("SourcePlaceId")))
                 end
-                row("Back",previous)
+                row(backLabel,previous)
             end)
         end
     end
@@ -583,111 +604,176 @@ end
 
 local function device(root, status)
     local sessionKey = key()
+    local acknowledged = plugin:GetSetting(sessionKey)==true
+    local checkLabel = tr("Check this device","Periksa perangkat ini")
+    local draftsLabel = tr("Check Drafts Mode","Periksa Drafts Mode")
+    local reviewLabel = tr("Review script drafts","Tinjau draf skrip")
+    local backLabel = tr("Back","Kembali")
+    local statusLabel = ({
+        on=tr("On (manual check)","Aktif (manual)"),
+        off=tr("Off (manual check)","Nonaktif (manual)"),
+        restart=tr("Restart pending","Perlu mulai ulang"),
+    })[status] or tr("Not checked","Belum diperiksa")
     local function stillCurrent()
-        if RunService:IsEdit() and key() == sessionKey and root.Parent == Storage then return true end
-        page("Place or account changed")
-        row("Reopen setup and verify the place and Studio account again.")
-        row("Close",close)
+        if RunService:IsEdit() and Studio:GetUserId()>0 and key() == sessionKey and root.Parent == Storage then return true end
+        page(tr("Place or account changed","Place atau akun berubah"))
+        row(tr("Reopen DevFlow and verify the place and Studio account again.","Buka kembali DevFlow dan periksa place serta akun Studio."))
+        row(tr("Close","Tutup"),close)
         return false
     end
     local function home()
         if stillCurrent() then device(root,status) end
     end
-    local ready = status == "On (manual check)"
     local function drafts()
         if not stillCurrent() then return end
-        local previous = returning("Check Drafts Mode",home)
-        page("Check Drafts Mode",previous,"DEVICE SETUP",1)
-        row("In File → Experience Settings → Basic Info, check Team Create and Enable Drafts Mode.")
-        note("Just enabled drafts? Everyone must leave the session before you rejoin.",colors.warning)
-        section("Are drafts active in this session?")
+        local previous = returning(draftsLabel,home)
+        page(draftsLabel,previous,"DRAFTS MODE")
+        row(tr("In File → Experience Settings → Basic Info, check Team Create and Enable Drafts Mode.",
+            "Di File → Experience Settings → Basic Info, periksa Team Create dan Enable Drafts Mode."))
+        note(tr("Just enabled drafts? Everyone must leave the session before you rejoin.",
+            "Baru mengaktifkan draf? Semua anggota harus keluar sebelum masuk kembali."),colors.warning)
+        section(tr("Are drafts active in this session?","Apakah draf aktif di sesi ini?"))
         local function report(value)
             if stillCurrent() then device(root,value) end
         end
-        row("Ask my agent to check",function()
-            local back = returning("Ask my agent to check",drafts)
-            page("Ask your agent",back,"DRAFTS MODE")
-            row("Send this prompt, then return and choose the result.")
+        local ask = tr("Ask my agent to check","Minta agen memeriksa")
+        row(ask,function()
+            if not stillCurrent() then return end
+            local back = returning(ask,drafts)
+            page(ask,back,"DRAFTS MODE")
+            row(tr("Send this prompt, then return and choose the result.","Kirim prompt ini, lalu kembali dan pilih hasilnya."))
             agentPrompt(string.format("Load skill-roblox-devflow. Check Team Create and Enable Drafts Mode for universe %.0f, place %.0f in Studio. Report the visible setting and whether the session needs a restart. Do not change anything.",game.GameId,game.PlaceId))
-            row("Back",back)
+            row(backLabel,back)
         end)
-        row("On in this session",function() report("On (manual check)") end)
-        row("Just enabled — restart pending",function() report("Restart pending") end)
-        row("Off",function() report("Off (manual check)") end)
-        row("Not sure / Back",function() report(nil) end)
+        row(tr("On in this session","Aktif di sesi ini"),function() report("on") end)
+        row(tr("Just enabled — restart pending","Baru aktif — perlu mulai ulang"),function() report("restart") end)
+        row(tr("Off","Nonaktif"),function() report("off") end)
+        row(tr("Not sure / Back","Belum yakin / Kembali"),function() report(nil) end)
+    end
+    local function finish()
+        if not stillCurrent() then return end
+        plugin:SetSetting(sessionKey,true)
+        if plugin:GetSetting(sessionKey)~=true then
+            page(tr("Reminder still enabled","Pengingat masih aktif"),home)
+            row(tr("Could not save your local preference. You can keep working.","Preferensi lokal tidak tersimpan. Anda tetap bisa bekerja."))
+            row(backLabel,home)
+            return
+        end
+        device(root,status)
     end
     local function connect()
         if not stillCurrent() then return end
-        local previous = returning("Connect your agent",home)
-        page("Connect your agent",previous,"DEVICE SETUP",2)
-        row("Keep Studio in Edit mode. Send the prompt below and wait for your agent to verify this workspace.")
-        agentPrompt(string.format("Load skill-roblox-devflow. Verify universe %.0f and place %.0f in Edit mode. Compare workspace and installed tool versions. Inspect Team Create and Enable Drafts Mode visually via MCP and report session readiness. Initialize this device using the existing configuration.",game.GameId,game.PlaceId))
-        row("Review setup",function()
-            if not stillCurrent() then return end
-            local back = returning("Review setup",connect)
-            page("Finish device setup",back,"DEVICE SETUP",3)
-            identity()
-            note("Drafts Mode: "..(status or "Unverified"),if ready then colors.mint else colors.warning)
-            row("Finish only after your agent verifies the workspace. This hides the startup reminder for your account on this device.")
-            if not ready then row("You can finish now, but AutoCommit needs an active Drafts session.") end
-            row("Back",back)
-            row(if ready then "I finished local setup" else "Finish device setup only",function()
-                if not stillCurrent() then return end
-                plugin:SetSetting(sessionKey,true)
-                close()
-            end,true)
-        end)
-        row("Device requirements",function()
-            local back = returning("Device requirements",connect)
-            page("Device requirements",back,"DEVICE SETUP")
-            row("Use Python 3.9 or later and Studio MCP in Edit mode.")
-            section("macOS")
-            row("Check Accessibility and System Events access for the app running your agent.")
-            section("Windows")
-            row("Use Windows PowerShell 5.1. Run Studio and your agent on the same desktop with matching privileges.")
-            note("If native controls are unavailable, complete the commit manually.")
-            row("Back",back)
-        end)
-        row("Back",previous)
-    end
-    local acknowledged = plugin:GetSetting(sessionKey)==true
-    page(if acknowledged then "Project overview" else "Device setup",close,root:GetAttribute("Environment").."    /    v"..root:GetAttribute("CurrentVersion"))
-    note("Drafts Mode: "..(status or "Unverified"),if ready then colors.mint else colors.warning)
-    if status == "Restart pending" then
-        row("Once everyone leaves, rejoin and check Drafts Mode again.")
-    elseif not ready then
-        row("Check before editing. Without active drafts, script edits may be shared immediately.")
-    else
-        row("Your agent will verify drafts again before editing.")
-    end
-    if status and not restoreLabel then restoreLabel = "Connect your agent" end
-    row("Check Drafts Mode",drafts,not status)
-    row("Connect your agent",connect,status~=nil)
-    section("Release tools")
-    row("Review script drafts",function()
-        if not stillCurrent() then return end
-        local previous = returning("Review script drafts",home)
-        page("Finish script changes",previous,"SCRIPT DRAFTS")
-        row("Send this prompt to your agent. Choose the scripts to review, then approve the exact changes in chat.")
-        if root:GetAttribute("Environment")=="PRODUCTION" then
-            note("Production requires manual commits and saves.",colors.warning)
-        else
-            note("AutoCommit shares the selected scripts. AutoVersioning records the release after the commit is verified.")
+        local previous = returning(checkLabel,home)
+        page(checkLabel,previous,tr("WORKSPACE","RUANG KERJA"))
+        row(tr("Stay in Edit mode. Send this once and review the workspace and session results in chat.",
+            "Tetap di mode Edit. Kirim sekali dan tinjau hasil pemeriksaan perangkat dan sesi di chat."))
+        agentPrompt(string.format(tr(
+            "Load skill-roblox-devflow. In Edit mode verify universe %.0f, place %.0f and my Studio account. Compare the workspace and installed tool versions. If missing, outdated or conflicting, show the affected files and ask before any repair. Visually check Team Create and Enable Drafts Mode via MCP. Report workspace status, session readiness and restart evidence separately. Read only; do not edit the game.",
+            "Muat skill-roblox-devflow. Di mode Edit verifikasi universe %.0f, place %.0f dan akun Studio saya. Bandingkan versi workspace dan alat terpasang. Jika ada berkas hilang, usang atau konflik, tampilkan berkas terkait dan minta izin sebelum memperbaiki. Periksa Team Create dan Enable Drafts Mode secara visual via MCP. Laporkan status workspace, kesiapan sesi dan bukti mulai ulang secara terpisah. Hanya baca; jangan ubah game."),game.GameId,game.PlaceId))
+        if not acknowledged then
+            row(tr("After workspace verification, dismiss this reminder for your account and place. Drafts still need a session check.",
+                "Setelah workspace diverifikasi, tutup pengingat untuk akun dan place ini. Draf tetap perlu pemeriksaan sesi."))
+            row(tr("Done on this device","Selesai di perangkat ini"),finish)
         end
-        agentPrompt(string.format("Load skill-roblox-devflow. Review pending script drafts for %s, universe %.0f, place %.0f. Let me select existing drafts, show the exact diff, tests, message and version, then offer AutoCommit and AutoVersioning. Execute my approved choice and verify each step. Do not publish.",root:GetAttribute("Environment"),game.GameId,game.PlaceId))
-        row("Back",previous)
+        local requirements = tr("Device requirements","Persyaratan perangkat")
+        row(requirements,function()
+            local back = returning(requirements,connect)
+            page(requirements,back,tr("WORKSPACE","RUANG KERJA"))
+            row(tr("Use Python 3.9 or later and Studio MCP in Edit mode.","Gunakan Python 3.9 atau lebih baru dan Studio MCP di mode Edit."))
+            section("macOS")
+            row(tr("Check Accessibility and System Events access for the app running your agent.","Periksa izin Accessibility dan System Events untuk aplikasi agen."))
+            section("Windows")
+            row(tr("Use Windows PowerShell 5.1. Run Studio and your agent on the same desktop with matching privileges.",
+                "Gunakan Windows PowerShell 5.1. Jalankan Studio dan agen di desktop yang sama dengan hak akses setara."))
+            note(tr("If native controls are unavailable, complete the commit manually.","Jika kontrol tidak tersedia, lakukan commit secara manual."))
+            row(backLabel,back)
+        end)
+        row(backLabel,previous)
+    end
+    page(tr("Project overview","Ringkasan proyek"),close,root:GetAttribute("Environment").."    /    v"..root:GetAttribute("CurrentVersion"))
+    if not acknowledged then
+        row(tr("First time here? Check your workspace and Drafts Mode together.",
+            "Baru bergabung? Periksa workspace dan Drafts Mode sekaligus."))
+        row(checkLabel,connect,true)
+        row(tr("Already checked — dismiss reminder","Sudah diperiksa — tutup pengingat"),finish)
+    end
+    note("Drafts Mode: "..statusLabel,if status=="restart" or status=="off" then colors.warning else colors.muted)
+    if status=="restart" then
+        row(tr("Once everyone leaves, rejoin and check Drafts Mode again.","Setelah semua keluar, masuk dan periksa Drafts Mode lagi."))
+    elseif status=="off" then
+        row(tr("Edits may be shared immediately. AutoCommit needs active drafts.","Perubahan bisa langsung dibagikan. AutoCommit memerlukan draf aktif."))
+    end
+    section(tr("Development","Pengembangan"))
+    row(reviewLabel,function()
+        if not stillCurrent() then return end
+        local previous = returning(reviewLabel,home)
+        page(tr("Finish script changes","Selesaikan perubahan skrip"),previous,tr("SCRIPT DRAFTS","DRAF SKRIP"))
+        row(tr("Choose scripts in chat. Your agent checks this session before committing.",
+            "Pilih skrip di chat. Agen memeriksa sesi sebelum commit."))
+        if root:GetAttribute("Environment")=="PRODUCTION" then
+            note(tr("Production requires manual commits and saves.","Commit dan penyimpanan PRODUCTION dilakukan manual."),colors.warning)
+        else
+            note(tr("AutoCommit shares selected scripts. AutoVersioning records a release after verification.",
+                "AutoCommit membagikan skrip terpilih. AutoVersioning mencatat rilis setelah verifikasi."))
+        end
+        agentPrompt(string.format(tr(
+            "Load skill-roblox-devflow. Review pending script drafts for %s, universe %.0f, place %.0f. Check interrupted operations first. Let me select existing drafts. Show paths, excluded count, diff, tests, message and version. Offer AutoCommit and AutoVersioning only where allowed. Execute my approved choice once and verify. Do not publish.",
+            "Muat skill-roblox-devflow. Tinjau draf skrip %s, universe %.0f, place %.0f. Periksa proses yang terputus dahulu. Biarkan saya memilih draf. Tampilkan jalur, jumlah draf yang dikecualikan, diff, hasil uji, pesan dan versi. Tawarkan AutoCommit dan AutoVersioning hanya jika diizinkan. Jalankan pilihan yang saya setujui sekali dan verifikasi. Jangan publikasikan."),root:GetAttribute("Environment"),game.GameId,game.PlaceId))
+        row(backLabel,previous)
     end)
     row("Release Manager",function()
         releaseManager(root,stillCurrent,returning("Release Manager",home))
     end)
+    section(tr("Workspace","Ruang kerja"))
+    if acknowledged then
+        row(tr("Setup reminder dismissed · Check this device to verify files in chat.",
+            "Pengingat ditutup · Periksa perangkat ini untuk memverifikasi berkas di chat."))
+        row(checkLabel,connect)
+    end
+    row(draftsLabel,drafts)
+    local recovery = tr("Check an interrupted operation","Periksa proses yang terputus")
+    row(recovery,function()
+        if not stillCurrent() then return end
+        local previous = returning(recovery,home)
+        page(recovery,previous,tr("RECOVERY","PEMULIHAN"))
+        note(tr("A commit or save may already have succeeded. Check before trying again.",
+            "Commit atau penyimpanan mungkin sudah berhasil. Periksa sebelum mencoba lagi."),colors.warning)
+        agentPrompt(string.format(tr(
+            "Load skill-roblox-devflow. Read-only recovery check for universe %.0f, place %.0f and my current account. Compare pending receipts with Drafts, shared source, linked history and Version History. Report last verified phase, uncertain step and next safe check. Do not retry, clear receipts, commit, record, save or publish.",
+            "Muat skill-roblox-devflow. Periksa pemulihan hanya baca untuk universe %.0f, place %.0f dan akun saat ini. Bandingkan bukti lokal tertunda dengan Drafts, sumber bersama, riwayat terkait dan Version History. Laporkan tahap terakhir terverifikasi, langkah yang belum pasti dan pemeriksaan berikutnya. Jangan ulangi operasi, hapus bukti, commit, catat, simpan atau publikasikan."),game.GameId,game.PlaceId))
+        row(backLabel,previous)
+    end)
     updateEntry(home)
-    row(if acknowledged then "Close" else "Remind me next time",close)
+    row(tr("Bahasa Indonesia","English"),function()
+        if not stillCurrent() then return end
+        indonesian = not indonesian
+        plugin:SetSetting("DevFlowLanguage",if indonesian then "id" else "en")
+        home()
+    end)
+    row(if acknowledged then tr("Close","Tutup") else tr("Remind me next time","Ingatkan nanti"),close)
 end
 local function problem(message)
-    page("Setup needs attention")
-    note(tostring(message),colors.warning)
-    row("Check the place and account, then reopen DevFlow to try again.")
-    row("Close",close)
+    page(tr("Setup needs attention","Penyiapan perlu ditinjau"))
+    local detail = tostring(message)
+    local advice
+    if detail:find("Ambiguous",1,true) or detail:find("Both configuration folders",1,true) then
+        advice = tr("Check duplicate objects before continuing. Keep both copies until the project owner confirms which one to use.",
+            "Periksa objek duplikat. Simpan kedua salinan sampai pemilik proyek menentukan pilihan.")
+    elseif detail:find("another place",1,true) then
+        identity()
+        advice = tr("Compare these IDs with the original place. Open the matching place instead of changing the copied IDs.",
+            "Bandingkan ID ini dengan place asli. Buka place yang sesuai tanpa mengubah ID salinan.")
+    elseif detail:find("schema",1,true) then
+        advice = tr("Check your plugin version with the project owner before changing this configuration.",
+            "Periksa versi plugin dengan pemilik proyek sebelum mengubah konfigurasi ini.")
+    else
+        advice = tr("Check the place and account. Ask your agent to inspect the setup before retrying.",
+            "Periksa place dan akun. Minta agen memeriksa konfigurasi sebelum mencoba lagi.")
+    end
+    note(advice,colors.warning)
+    section(tr("Diagnostic details","Detail diagnostik"))
+    row(detail)
+    row(tr("Close","Tutup"),close)
 end
 
 local function review(environment, legacy, back)

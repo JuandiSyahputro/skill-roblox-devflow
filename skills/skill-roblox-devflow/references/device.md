@@ -8,7 +8,9 @@ Use the reviewed release package or source checkout. Never synthesize personal p
 4. For macOS, permit the actual agent host under Accessibility and Automation → System Events. Windows requires Windows PowerShell 5.1 at Studio's privilege level, an unlocked desktop and team-approved execution policy. Test with `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Test-Commit.ps1`. It uses simulated controls. If either integration is unavailable use manual commit. Never bypass OS controls.
 5. Ask a fresh session in the workspace for environment, version, unresolved risks and handover. Check against Studio. Do not claim support for clients you haven't tested.
 
-During cloud setup run the [Drafts Mode check](workflow.md#verify-drafts-mode). Device installation and draft readiness are separate. If disabled or uncertain, report the blocker and use **Finish device setup only**. The wizard's manual answer is temporary.
+For **Check this device**, combine workspace preflight and the [Drafts Mode check](workflow.md#verify-drafts-mode) in one read-only report. Include target and account, workspace version and affected files, Team Create, Drafts Mode, restart evidence and one next action. If the workspace needs setup or repair, ask before writing. Do not ask for a second prompt to repeat the same inspection. Verify again before editing and submitting drafts.
+
+After workspace verification, **Done on this device** or **Already checked — dismiss reminder** hides the local reminder for that account and place. Neither verifies the session. If draft readiness is uncertain, report the blocker. The wizard resets manual answers on reopen.
 
 ## Smart Updater
 

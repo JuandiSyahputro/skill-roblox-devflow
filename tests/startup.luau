@@ -53,9 +53,12 @@ function plugin:SetSetting(name,value)
 end
 local function noop() end
 local script = {}
-local configured
+local configured,inspectError
 local function require()
-    return {isLocal=function(u,p) return u==0 and p==0 end, inspect=function() return configured end}
+    return {isLocal=function(u,p) return u==0 and p==0 end, inspect=function()
+        if inspectError then error(inspectError) end
+        return configured
+    end}
 end
 local Enum = setmetatable({KeyCode={Up=1,Down=2,Return=3,KeypadEnter=4,Left=5}}, {__index=function() return {} end})
 local stubs = {new=function(x,y) return {X=x,Y=y} end,zero={X=0,Y=0},fromScale=noop,fromHex=function(hex) return hex end}
@@ -87,9 +90,10 @@ local function buttons()
     end
     return result
 end
-do
+local function boot()
     -- INSERT_PLUGIN
 end
+boot()
 flush()
 assert(widget.Enabled and #buttons()==5 and checks==1)
 local localButton = buttons()[2]
@@ -223,8 +227,9 @@ else
     choose("Back")
     choose("Back")
 end
+assert(visible("Project overview") and buttons()[1].Text=="Check this device")
 for _,case in {{"Off","Off (manual check)"},{"Just enabled — restart pending","Restart pending"},
-    {"On in this session","On (manual check)"},{"Not sure / Back","Unverified"}} do
+    {"On in this session","On (manual check)"},{"Not sure / Back","Not checked"}} do
     choose("Check Drafts Mode")
     choose(case[1])
     assert(visible("Drafts Mode: "..case[2]))
@@ -234,12 +239,10 @@ choose("Check Drafts Mode")
 choose("Ask my agent to check")
 choose("Back")
 choose("On in this session")
-choose("Connect your agent")
+choose("Check this device")
 choose("Device requirements")
 choose("Back")
-choose("Review setup")
-assert(visible("I finished local setup"))
-choose("Back")
+assert(visible("Done on this device") and not plugin.acknowledged)
 choose("Back")
 choose("Review script drafts")
 assert(visible("Finish script changes"))
@@ -266,15 +269,72 @@ end
 assert(found and not plugin.acknowledged)
 choose("Back")
 assert(visible("Preview release notes") and visible("Rollback guidance"))
-choose("Back to device setup")
+choose("Back to overview")
 assert(visible("Drafts Mode: On (manual check)"))
 click.fire()
 click.fire()
-assert(visible("Drafts Mode: Unverified"))
-choose("Connect your agent")
-choose("Review setup")
+assert(visible("Drafts Mode: Not checked"))
+choose("Check this device")
 game.userId=404
-choose("Finish device setup only")
+choose("Done on this device")
 assert(not plugin.acknowledged and visible("Close"))
+choose("Close")
+game.userId=303
+click.fire()
+local copies = #requests
+choose("Check this device")
+choose("Select prompt")
+flush()
+local function selectedPrompt()
+    for _,item in objects do
+        if item.Parent and item.kind=="TextBox" and item:IsFocused() and item.SelectionStart==#item.Text+1 then return item.Text end
+    end
+    error("Expected full prompt selection")
+end
+local prompt = selectedPrompt()
+assert(prompt:find("universe 101, place 202") and prompt:find("Team Create") and prompt:find("workspace") and prompt:find("ask before"))
+assert(not plugin.acknowledged and #requests==copies)
+choose("Done on this device")
+assert(settings.SkillRobloxDevFlowV2_101_202_303 and visible("Project overview"))
+assert(buttons()[1].Text=="Review script drafts" and visible("Drafts Mode: Not checked"))
+choose("Check an interrupted operation")
+choose("Select prompt")
+flush()
+assert(selectedPrompt():find("Do not retry") and #requests==copies)
+choose("Back")
+choose("Bahasa Indonesia")
+assert(visible("Ringkasan proyek") and visible("Drafts Mode: Belum diperiksa"))
+choose("Periksa perangkat ini")
+choose("Pilih prompt")
+flush()
+assert(selectedPrompt():find("universe 101, place 202") and selectedPrompt():find("bahasa Indonesia"))
+choose("Kembali")
+choose("Tutup")
+plugin.Unloading.fire()
+objects = {}
+boot()
+flush()
+assert(not widget.Enabled, "Acknowledged account should start quietly")
+click.fire()
+assert(visible("Ringkasan proyek") and not visible("Selesai di perangkat ini"))
+choose("English")
+assert(visible("Project overview") and not visible("Already checked — dismiss reminder"))
+game.PlaceId=505
+ids.PlaceId.fire()
+flush()
+assert(visible("Already checked — dismiss reminder"))
+choose("Remind me next time")
+assert(not settings.SkillRobloxDevFlowV2_101_505_303)
+click.fire()
+choose("Already checked — dismiss reminder")
+assert(settings.SkillRobloxDevFlowV2_101_505_303 and visible("Drafts Mode: Not checked"))
+choose("Close")
+game.userId=404
+click.fire()
+assert(visible("Already checked — dismiss reminder"))
+choose("Remind me next time")
+inspectError="Ambiguous object: Configuration"
+click.fire()
+assert(visible("Setup needs attention") and visible("Check duplicate objects before continuing. Keep both copies until the project owner confirms which one to use."))
 plugin.Unloading.fire()
 assert(not ids.GameId.fire and not ids.PlaceId.fire and not click.fire)
