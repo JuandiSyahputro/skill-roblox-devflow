@@ -20,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 
 
 def default_home():
@@ -251,6 +251,14 @@ return http:JSONEncode(result)"""
         raise ValueError("Supply the verified Studio placeVersion")
     if not isinstance(release["previousHandover"], str):
         raise ValueError("Missing prior handover")
+    architecture = release.get("architectureNote")
+    if "architectureNote" in release or "previousArchitecture" in release:
+        prior = release.get("previousArchitecture")
+        if (not isinstance(prior, str) or not isinstance(architecture, str)
+                or not architecture.strip() or architecture in prior.splitlines()
+                or len(architecture.splitlines()) != 1 or len(architecture.encode()) > 512
+                or len((prior + "\n" + architecture).encode()) > 16000):
+            raise ValueError("Review the current architecture and one new concise note")
     for k in ("summary", "details", "handover"):
         if not isinstance(release[k], str) or not release[k].strip():
             raise ValueError("Missing " + k)
@@ -279,7 +287,8 @@ return http:JSONEncode(result)"""
                        "version":version, "title":title,
                        "environment":release["environment"], "summary":release["summary"],
                        "details":release["details"], "description":description,
-                       "scopeDigest":release["scopeDigest"]}).decode()
+                        "scopeDigest":release["scopeDigest"],
+                        **({"architectureNote": architecture} if architecture else {})}).decode()
     if confirm != approval or release.get("verified") is not True:
         raise ValueError("Verify shared changes and confirm the exact release preview")
     release["versionApproval"] = approval
@@ -414,15 +423,44 @@ def bumped(base, kind):
     return result
 
 
-def draft_scan(universe, place):
+def draft_scan(universe, place, paths=()):
     """A changed editor buffer is a candidate, never proof of a Drafts row."""
-    return studio_header(universe, place) + """
+    if len(set(paths)) != len(paths) or any("/" not in p or not p.isprintable()
+            or any(not part.strip() or part in (".","..") for part in p.split("/")) for p in paths):
+        raise ValueError("Supply unique slash-separated Studio paths")
+    literal = json.dumps(json.dumps(list(paths), ensure_ascii=False), ensure_ascii=False)
+    return studio_header(universe, place) + f"local paths = http:JSONDecode({literal})\n" + """
 local editor = game:GetService("ScriptEditorService")
 local studio = game:GetService("StudioService")
 local developer = studio:GetUserId()
 local username = game:GetService("Players"):GetNameFromUserIdAsync(developer)
 assert(studio:GetUserId() == developer and game:GetService("RunService"):IsEdit(), "Studio session changed")
 local candidates, unreadable = {}, {}
+local sharedHashes, editorHashes = {}, {}
+local function digest(source)
+    local hash = game:GetService("EncodingService"):ComputeBufferHash(buffer.fromstring(source), Enum.HashAlgorithm.Sha256)
+    assert(buffer.len(hash)==32, "Unexpected digest")
+    local bytes = {}
+    for i=0,31 do bytes[i+1]=string.format("%02x",buffer.readu8(hash,i)) end
+    return table.concat(bytes)
+end
+for _,path in paths do
+    local node = game
+    for _,name in string.split(path,"/") do
+        local found
+        for _,child in node:GetChildren() do
+            if child.Name == name then
+                assert(not found, "Ambiguous path: "..path)
+                found = child
+            end
+        end
+        node = assert(found, "Missing path: "..path)
+    end
+    assert(node:IsA("LuaSourceContainer") and not node:IsDescendantOf(root), "Invalid script")
+    local source, current = node.Source, editor:GetEditorSource(node)
+    sharedHashes[path] = digest(source)
+    editorHashes[path] = if source==current then sharedHashes[path] else digest(current)
+end
 for _,class in {"Workspace","ReplicatedFirst","ReplicatedStorage","ServerScriptService","ServerStorage",
     "StarterGui","StarterPack","StarterPlayer","SoundService","Lighting","TextChatService","Teams"} do
     local service = game:FindFirstChildOfClass(class)
@@ -440,9 +478,14 @@ for _,class in {"Workspace","ReplicatedFirst","ReplicatedStorage","ServerScriptS
         end
     end
 end
+local version = root:GetAttribute("CurrentVersion")
+local record = Project.currentRecord(root, developer)
+assert(studio:GetUserId()==developer and game:GetService("RunService"):IsEdit())
 return http:JSONEncode({universe=game.GameId,place=game.PlaceId,placeVersion=game.PlaceVersion,
     developer=developer,username=username,environment=root:GetAttribute("Environment"),
-    version=root:GetAttribute("CurrentVersion"),flags=root.Configuration:GetAttributes(),
+    version=version,flags=root.Configuration:GetAttributes(),record=record,
+    handover=root.Memory.Handover.Value, architecture=root.Memory.Architecture.Value,
+    shared=sharedHashes,editor=editorHashes,
     candidates=candidates,unreadable=unreadable})"""
 
 
@@ -460,6 +503,8 @@ def draft_preview(data):
         raise ValueError("Test the reviewed draft before requesting approval")
     if release.get("verified") is not False or not isinstance(flags, dict):
         raise ValueError("Pending drafts require an unverified release preview and live flags")
+    if any(flags.get(k, True) is not True for k in ("AutoDetectChanges", "PromptAfterChanges")):
+        raise ValueError("Automatic draft review disabled by project policy; review manually")
     scope, existing = {}, []
     for item in data["drafts"]:
         path = item["path"]
@@ -526,7 +571,7 @@ def draft_lock(state):
         yield
 
 
-def draft_step(data, state, action=None, confirm=None):
+def draft_step(data, state, action=None, confirm=None, expected_phase=None):
     """Issue each external operation once. Only observed results advance the receipt."""
     preview, request = draft_preview(data)
     if action is None and confirm is None:
@@ -537,7 +582,9 @@ def draft_step(data, state, action=None, confirm=None):
     path = state / "pending.json"
     with draft_lock(state):
         raw = read(path)
-        receipt = json.loads(raw) if raw else None
+        receipt = pending_receipt(raw)
+        if expected_phase and expected_phase != (receipt["phase"] if receipt else "start"):
+            raise ValueError("Workflow phase changed; inspect status before continuing")
         evidence = data.get("evidence",{})
         completed = state / (confirm+".done")
         if any(read(state/(token+".done")) is not None for token in preview["confirmations"].values()):
@@ -566,6 +613,11 @@ def draft_step(data, state, action=None, confirm=None):
                         message=preview["message"])
         if receipt["approval"] != confirm or receipt["action"] != action:
             raise ValueError("Another approved operation is pending; reconcile it before continuing")
+        if (receipt["scopeDigest"] != preview["scopeDigest"]
+                or receipt["paths"] != [item["path"] for item in preview["drafts"]]
+                or (receipt["phase"] != "verify-commit" and receipt["version"] != preview["version"])
+                or (receipt["phase"] == "verify-save" and not preview["saveWithVersion"])):
+            raise ValueError("Pending receipt differs from the approved scope; reconcile before continuing")
         expected = {d["path"]:d["after"] for d in data["drafts"]}
         if (evidence.get("pending") != [] or evidence.get("shared") != expected
                 or evidence.get("editor") != expected or evidence.get("idle") is not True):
@@ -604,9 +656,191 @@ def draft_step(data, state, action=None, confirm=None):
                 "saved":receipt["phase"]=="verify-save"}
 
 
+CHECKS = {"L1": "static", "L2": "simulation", "L3": "play",
+          "L4": "multiplayer", "L5": "device"}
+RECOVERY = {
+    "verify-commit": "Inspect the dialog, selected Drafts rows and both source hashes.",
+    "verify-version": "Read the linked version, author, task digest, notes and memory.",
+    "verify-save": "Compare the original save response with refreshed Version History.",
+}
+
+
+def pending_receipt(raw):
+    if raw is None:
+        return None
+    try:
+        receipt = json.loads(raw)
+        phase = receipt["phase"]
+        if (phase not in RECOVERY or receipt["action"] not in ("both", "commit", "version")
+                or (phase != "verify-commit" and receipt["action"] == "commit")
+                or not isinstance(receipt["paths"], list) or not receipt["paths"]
+                or not all(isinstance(p, str) and p for p in receipt["paths"])):
+            raise ValueError
+        hashes = [receipt["approval"], receipt["scopeDigest"]]
+        if phase != "verify-commit":
+            semver(receipt["version"])
+            hashes.append(receipt["versionApproval"])
+        if phase == "verify-save" and not all(isinstance(receipt[k], str) and receipt[k]
+                                              for k in ("title", "description")):
+            raise ValueError
+        if not all(re.fullmatch("[0-9a-f]{64}", value) for value in hashes):
+            raise ValueError
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Invalid pending receipt; reconcile with Studio without resubmitting") from exc
+    return receipt
+
+
+def workflow_status(state):
+    """Never acquire a writing lock or infer success from an absent receipt."""
+    raw = read(state / "pending.json")
+    if (state / "operation.lock").exists():
+        return dict(phase="legacy-lock", check="Reconcile the older operation with the developer.")
+    if raw is None:
+        return dict(phase="no-pending-receipt", check="Verify Studio before starting a new operation.")
+    receipt = pending_receipt(raw)
+    if read(state / (receipt["approval"] + ".done")) is not None:
+        raise ValueError("Both pending and completed receipts exist; reconcile without resubmitting")
+    phase = receipt["phase"]
+    return dict(phase=phase, paths=receipt["paths"], action=receipt["action"],
+                check=RECOVERY[phase], replay=False)
+
+
+def check_baseline(baseline, scan, scope):
+    for key in ("studioId","universe","place","developer","username","environment","version","flags",
+                "placeVersion","handover","architecture"):
+        if baseline[key] != scan[key]:
+            raise ValueError(f"Baseline {key} changed; reconcile Studio before review")
+    if baseline["unreadable"] != []:
+        raise ValueError("Incomplete baseline; resolve unreadable scripts")
+    absent = baseline.get("verifiedAbsent", [])
+    if not isinstance(absent, list) or not all(isinstance(p, str) for p in absent):
+        raise ValueError("Supply exact verified absent paths as a list")
+    # An empty Luau table may arrive as [] instead of {}.
+    if any(not isinstance(baseline[k], dict) and baseline[k] != [] for k in ("shared", "editor")):
+        raise ValueError("Invalid baseline source maps")
+    if set(baseline["shared"]) != set(baseline["editor"]) or set(absent) & set(baseline["shared"]):
+        raise ValueError("Conflicting baseline source evidence")
+    for path, origin in scope.items():
+        if path not in baseline["shared"] and path not in baseline["editor"]:
+            if (origin != "task" or scan["shared"][path] != sha(b"")
+                    or scan["flags"].get("IncludeNewFiles",True) is not True
+                    or path not in absent):
+                raise ValueError(f"Missing baseline or excluded new script: {path}")
+            continue
+        if baseline["shared"][path] != scan["shared"][path]:
+            raise ValueError(f"Shared source changed: {path}")
+        expected = scan["shared"] if origin == "task" else scan["editor"]
+        if baseline["editor"][path] != expected[path]:
+            raise ValueError(f"Existing or changed draft requires separate review: {path}")
+
+
+def workflow(data, state, phase, action=None, confirm=None):
+    """Adapt separate MCP observations to the one-shot draft state machine."""
+    scan, session = data["scan"], data["studioId"]
+    if scan.get("studioId") != session:
+        raise ValueError("Scan target differs from current Studio session")
+    if scan["unreadable"] != []:
+        raise ValueError("Resolve unreadable scripts before review")
+    identity = {key:scan[key] for key in ("universe","place","developer","username","environment","placeVersion")}
+    live = dict(identity, studioId=session, version=scan["version"], flags=scan["flags"])
+    if phase == "preview":
+        if action or confirm or read(state/"pending.json") is not None or (state/"operation.lock").exists():
+            raise ValueError("Inspect workflow status before a new preview")
+        tests = data["checks"]
+        if not isinstance(tests, dict) or not tests or not tests.keys() <= CHECKS.keys():
+            raise ValueError("Supply executed checks by level L1–L5")
+        for check in tests.values():
+            if check["passed"] is not True or not isinstance(check["result"], str) or not check["result"].strip():
+                raise ValueError("Resolve failed or incomplete checks before review")
+        results = "; ".join(f"{k} {CHECKS[k]}: {tests[k]['result']}" for k in sorted(tests))
+        scope = data["scope"]
+        if (not isinstance(scope, dict) or not scope
+                or any(not isinstance(scan[k], dict) or set(scope) != set(scan[k]) for k in ("shared","editor"))):
+            raise ValueError("Scan exactly the reviewed paths")
+        check_baseline(data["baseline"], scan, scope)
+        drafts = [dict(path=p, origin=scope[p], before=scan["shared"][p], after=scan["editor"][p])
+                  for p in sorted(scope)]
+        release = dict(data["release"])
+        if not release.keys() <= {"kind","summary","details","handover","changes","language","architectureNote"}:
+            raise ValueError("Use only release content; identity comes from the scan")
+        if not isinstance(release.get("changes"), list) or not release["changes"] or not release["details"].strip():
+            raise ValueError("Supply structured changes and test gaps before review")
+        release.update(identity, base=scan["version"], previousHandover=scan["handover"], verified=False)
+        if "architectureNote" in release:
+            release["previousArchitecture"] = scan["architecture"]
+        release["details"] = "\n".join([release["details"], data["message"], ", ".join(sorted(scope)), results])
+        plan = dict(studioId=session, flags=scan["flags"], placeVersion=scan["placeVersion"],
+                    drafts=drafts, release=release, tests=results, testsPassed=True, message=data["message"])
+        preview, _ = draft_preview(plan)
+        return dict(plan=plan, preview=preview, metrics=dict(scripts=len(scope), checks=sorted(tests),
+                    existing=len(preview["selectedExisting"])))
+
+    if phase not in ("start", *RECOVERY) or not action or not confirm:
+        raise ValueError("Use an explicit phase and the approved action and token")
+    plan, ui = data["plan"], data["ui"]
+    release = plan["release"]
+    after_record = phase in ("verify-version", "verify-save")
+    if scan["handover"] != release["handover" if after_record else "previousHandover"]:
+        raise ValueError("Handover changed; reconcile the live record")
+    if "architectureNote" in release:
+        expected = release["previousArchitecture"]
+        if after_record:
+            expected = (expected + "\n" if expected else "") + release["architectureNote"]
+        if scan["architecture"] != expected:
+            raise ValueError("Architecture changed; review team memory")
+    evidence = dict(live=live, shared=scan["shared"], editor=scan["editor"],
+                    pending=ui["pending"], idle=ui["idle"])
+    if phase == "start":
+        evidence.update(active=ui["active"], selectedExisting=ui.get("selectedExisting", []))
+    if after_record:
+        record = scan["record"]
+        if not isinstance(record, dict) or record.get("base") != release["base"]:
+            raise ValueError("Verify the linked record and its base version; do not record twice")
+        for key in ("version","linked","scopeDigest","versionApproval","title","description"):
+            evidence[key] = record[key]
+        if json.loads(record["changes"]) != release_notes.normalize(release["changes"]):
+            raise ValueError("Linked change record differs from the reviewed changes")
+    if phase == "verify-save":
+        history = ui["history"]
+        if any(history[k] != evidence[k] for k in ("title","description")):
+            raise ValueError("Refresh Version History and compare both notes; do not save again")
+        result = data.get("saveResult")
+        if (not isinstance(result, dict) or
+                (live["placeVersion"] == plan["placeVersion"] and result.get("location") != "TeamCreate")):
+            raise ValueError("Reconcile original save response with Version History; do not save twice")
+        evidence.update(placeVersion=history["version"], saved=history["refreshed"], saveResult=result)
+    result = draft_step(dict(plan, evidence=evidence), state, action, confirm, expected_phase=phase)
+    if result["next"] == "complete":
+        result["metrics"] = dict(scripts=len(plan["drafts"]), verifiedSaves=int(result["saved"]))
+    return result
+
+
+def context_delta(raw, snapshot, universe, place):
+    """Compare data only. The caller must still read current rules and relevant memory."""
+    prior = json.loads(raw) if raw else {}
+    for item in (snapshot, prior) if prior else (snapshot,):
+        if item["schema"] != 1 or (item["universe"], item["place"]) != (universe,place):
+            raise ValueError("Unexpected snapshot target")
+        semver(item["version"])
+    if snapshot["environment"] not in PROFILES or (prior and (
+            prior["environment"] != snapshot["environment"] or
+            semver(prior["version"]) > semver(snapshot["version"]))):
+        raise ValueError("Reconcile the environment and version before continuing")
+    changed = {}
+    for key in ("memory","rules","flags"):
+        old, new = prior.get(key,{}), snapshot[key]
+        changed[key] = sorted(k for k in old.keys() | new.keys()
+                              if k not in old or k not in new or old[k] != new[k])
+    return dict(base=sha(raw) if raw else "empty", version=snapshot["version"],
+                changed=changed, latestChanged=prior.get("latest") != snapshot.get("latest"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "draft-scan", "draft", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "context", "snapshot", "sync", "record", "draft-scan", "draft", "workflow", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("--phase", choices=["preview","status","start",*RECOVERY])
+    parser.add_argument("--developer", type=int, help="Verified Studio account for workflow status")
+    parser.add_argument("--path", action="append", default=[], help="Exact Studio script path for draft-scan; repeat per script")
     parser.add_argument("--action", choices=["commit","version","both"], help="Approved Studio draft choice")
     parser.add_argument("--backup", type=Path, help="Verified destination .rbxl or .rbxlx backup")
     parser.add_argument("--since", default="0.0.0", help="Exclusive version baseline for notes")
@@ -621,6 +855,14 @@ def main():
     parser.add_argument("--input", type=Path, help="Read JSON from this file instead of stdin")
     parser.add_argument("--base", help="Snapshot hash from check, or empty")
     args = parser.parse_args()
+    if args.phase and args.command != "workflow":
+        parser.error("--phase is only valid with workflow")
+    if args.developer is not None and args.phase != "status":
+        parser.error("--developer is only valid with workflow --phase status")
+    if args.phase in ("status", "preview") and (args.action or args.confirm is not None):
+        parser.error("Read-only phases do not accept --action or --confirm")
+    if args.path and args.command != "draft-scan":
+        parser.error("--path is only valid with draft-scan")
     if args.command == "migrate-v1":
         if args.local_id is not None:
             if not re.fullmatch("[0-9a-f]{32}", args.local_id) or args.universe is not None or args.place is not None:
@@ -633,8 +875,8 @@ def main():
         target = Path(os.path.abspath(args.home or default_home())) / relative
         print(upgrade_workspace(source, target, args.confirm))
         return
-    if args.confirm is not None and args.command not in ("migrate", "promote", "record", "draft"):
-        parser.error("--confirm is only valid for migration, promotion or recording")
+    if args.confirm is not None and args.command not in ("migrate", "promote", "record", "draft", "workflow"):
+        parser.error("--confirm requires migration, promotion, recording or a draft operation")
     if args.local_id is not None and args.command not in ("local", "migrate"):
         parser.error("Local workspaces cannot use cloud commands")
     if args.command in ("local", "migrate"):
@@ -651,17 +893,27 @@ def main():
         return
     check_ids(args.universe, args.place)
     if args.command=="draft-scan":
-        sys.stdout.buffer.write(draft_scan(args.universe,args.place).encode())
+        sys.stdout.buffer.write(draft_scan(args.universe,args.place,args.path).encode())
+        return
+    if args.command == "workflow" and not args.phase:
+        parser.error("workflow requires --phase")
+    if args.command == "workflow" and args.phase == "status":
+        check_ids(args.developer, args.place)
+        state = check_path(Path.home()/".skill-roblox-devflow/drafts"/str(args.universe)/str(args.place)/str(args.developer))
+        sys.stdout.buffer.write(encode(workflow_status(state)))
         return
     data = None
-    if args.command in ("sync", "record", "draft", "notes", "promote", "verify-promotion"):
+    if args.command in ("sync", "context", "record", "draft", "workflow", "notes", "promote", "verify-promotion"):
         data = json.loads(args.input.read_text(encoding="utf-8-sig") if args.input else sys.stdin.buffer.read())
-    if args.command == "draft":
-        release = data["release"]
+    if args.command in ("draft","workflow"):
+        release = data["release"] if args.command == "draft" else data["scan"]
+        check_ids(release["developer"], release["place"])
         if (args.universe,args.place) != (release["universe"],release["place"]):
             raise ValueError("Wrong draft target")
         state = check_path(Path.home()/".skill-roblox-devflow/drafts"/str(args.universe)/str(args.place)/str(release["developer"]))
-        sys.stdout.buffer.write(encode(draft_step(data,state,args.action,args.confirm)))
+        result = (draft_step(data,state,args.action,args.confirm) if args.command=="draft"
+                  else workflow(data,state,args.phase,args.action,args.confirm))
+        sys.stdout.buffer.write(encode(result))
         return
     if args.command in ("promote", "verify-promotion"):
         dst = data["destination"]
@@ -702,9 +954,12 @@ def main():
     root = check_path(home / "projects" / str(args.universe) / "places" / str(args.place))
     if not args.home and not root.exists() and (home.with_name("DevFlow") / root.relative_to(home)).exists():
         raise ValueError("Existing v1 workspace. Preview migrate-v1 before setup.")
-    if args.command == "check":
+    if args.command in ("check","context"):
         install(root, True)
         current = read(root / ".skill-roblox-devflow/context.json")
+        if args.command == "context":
+            sys.stdout.buffer.write(encode(context_delta(current, data, args.universe, args.place)))
+            return
         print(root, "workspace:", VERSION, "snapshot:", sha(current) if current else "empty")
         return
     root.mkdir(parents=True, exist_ok=True)

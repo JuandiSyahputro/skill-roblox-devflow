@@ -47,6 +47,8 @@ The installed skill lives in `.agents/skills/skill-roblox-devflow`. Open that pr
 
 ### Studio change confirmation
 
+In v2.10, use the [workflow runner](../skills/skill-roblox-devflow/references/workflow.md#workflow-runner) for ordinary drafts. Each baseline and scan carries the session ID from the MCP call. `workflow --phase status` reads the account’s receipt without advancing it. A missing receipt is inconclusive; a malformed receipt requires reconciliation. `context` compares a current snapshot against the managed workspace without syncing. An approved architecture note is appended during version recording only if the previous text still matches.
+
 Starting in v2.7, `draft-scan` emits read-only Studio inspection code. `draft` produces action-specific previews and verifies progress for approved drafts. Follow the [draft decision procedure](../skills/skill-roblox-devflow/references/workflow.md#draft-decision). The agent operates Studio; the CLI does not click buttons. The current phase is stored privately under `~/.skill-roblox-devflow/drafts/<universe>/<place>/<developer>/pending.json`. Never clear an interrupted operation to retry automatically. Inspect the shared sources, Drafts, linked record and Version History first. Completed decisions leave a local receipt to prevent reissuing the same operation.
 
 New Studio profiles enable `AutoDetectChanges`, `PromptAfterChanges`, `RequireVersionConfirmation`, `IncludeNewFiles` (new Studio scripts), `AutoGenerateCommitMessage` and `AutoGenerateReleaseNotes`. `IncludePreExistingChanges` is false. These are agent preferences. Missing new preferences use these defaults without rewriting older profiles. Disabling a confirmation requirement never grants permission to act silently.

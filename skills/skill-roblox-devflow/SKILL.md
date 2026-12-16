@@ -19,6 +19,8 @@ DevFlow development actions apply only to Roblox Studio. Follow discovery below 
 
 **Studio draft completion is mandatory after a script-edit prompt.** Run the [draft decision workflow](references/workflow.md#draft-decision) before and after editing. Compare editor buffers to shared source and confirm the rows in Drafts. Present the results first, then offer AutoCommit and AutoVersioning in the same response. A reply choosing an offered option is a continuation of that review, not a new unrelated task. Execute that exact choice immediately through Studio MCP and verify each result, or report the precise failed step and what is needed to resume. Never substitute advice, a proposed plan, or a second approval question for an already approved, unchanged operation.
 
+Use the [workflow runner](references/workflow.md#workflow-runner) for ordinary draft work. Default to concise chat: one scoped review, one question, then a 3–5 line result with actual version/save, tests and gaps, sync and publication status. Name the checks performed; a simulation is not a multiplayer test. Avoid repeated menus and unsolicited next tasks. In Indonesian use terms such as **Komit & Simpan**, **Tinjau perubahan**, **Simpan sebagai draf** while retaining exact technical identifiers. Expand on request or to explain a blocker.
+
 ## Discover before acting
 
 For desktop permission checks, cloud onboarding and before opening a native commit dialog, follow [read-only permission diagnostics](references/device.md#read-only-permission-diagnostics) on the actual host. A diagnostic never authorizes submission.

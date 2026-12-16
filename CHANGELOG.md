@@ -12,7 +12,13 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.9.0 — Developer Experience (unreleased)
+## 2.10.0 — Intelligent Development Workflow (unreleased)
+
+- Collect scoped Studio source fingerprints and linked version evidence in one read-only scan.
+- Prepare a review from test results and a release summary. Check each approved phase against fresh evidence, and inspect interrupted operations without replaying them.
+- Compare live context with the workspace, append reviewed architecture notes with conflict detection and report test coverage by level.
+
+## 2.9.0 — Developer Experience
 
 - Open configured places on Project overview. Check the workspace and draft readiness with one agent prompt. Dismiss reminders separately from session verification.
 - Identify files needing repair during read-only workspace checks. Inspect interrupted operations without repeating a commit or save.
