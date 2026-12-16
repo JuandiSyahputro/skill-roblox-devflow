@@ -33,7 +33,7 @@ If you prefer to run the commands yourself, download the versioned ZIP from the 
 
 **For agents:** Use the exact repository URL supplied by the developer. This is machine installation only. Do not open, configure, commit, save, or publish a game.
 
-1. Verify the owner and repository. Use a new temporary folder. Clone the supplied HTTPS URL with `git clone --depth 1 -- URL NEW_FOLDER`, or download and extract the complete GitHub source ZIP. Never overwrite an existing checkout or pipe remote code into a shell.
+1. Verify the owner and repository. Download and extract the complete GitHub source ZIP into a new temporary folder. Never overwrite an existing checkout or pipe remote code into a shell.
 2. Review the installer and files to be installed. A reviewed checkout works without a published release. Copying `SKILL.md` alone is insufficient.
 3. Check for Python 3.9+ with its standard library and local file and command access. If something is missing, explain what the developer needs to do. Never silently install other software, grant permissions, or restart applications.
 
@@ -116,7 +116,7 @@ The installer looks for signals from the running agent. If it can't identify one
 
 ### Find the Studio plugin
 
-The installer builds `SkillRobloxDevFlow.rbxmx` directly from the included source. You don't need Rojo for installation.
+The installer builds `SkillRobloxDevFlow.rbxmx` directly from the included source using Python.
 
 | System | Default Studio Plugins folder |
 | --- | --- |
@@ -139,7 +139,7 @@ When the developer later requests project setup, load the installed skill and as
 
 ## Update an existing installation
 
-**Coming from v2.4.0 or earlier?** Older plugins cannot show the new notification. For a managed v2 installation, obtain a reviewed v2.5.0 or newer package first. Run the command below from that package after the release is published. For v1, use the migration steps above. Standalone `.rbxm` users should replace their single plugin with the verified release model.
+**Coming from v2.4.0 or earlier?** Older plugins cannot show the new notification. For a managed v2 installation, obtain a reviewed v2.5.0 or newer package first. Run the command below from that package after the release is published. For v1, use the migration steps above. Standalone users should replace their single plugin with the verified release `.rbxmx`. Move any old `.rbxm` out of Plugins first.
 
 | Platform | Command |
 | --- | --- |

@@ -53,6 +53,10 @@ def normalize(changes):
     return result
 
 
+def contributor_block(language, contributors):
+    return ("Kontributor" if language == "id" else "Contributors") + "\n" + ", ".join(contributors)
+
+
 def render(changes, language, contributors=(), collapse=True):
     if language not in ("en", "id"):
         raise ValueError("Use en or id")
@@ -88,7 +92,7 @@ def render(changes, language, contributors=(), collapse=True):
     if not blocks:
         blocks.append("Tidak ada perubahan bersih." if indonesian else "No net changes.")
     if contributors:
-        blocks.append(("Kontributor" if indonesian else "Contributors") + "\n" + ", ".join(contributors))
+        blocks.append(contributor_block(language, contributors))
     topic = " & ".join(features[:2]) or ("Ringkasan" if indonesian else "Summary")
     return {"topic": topic, "description": "\n\n".join(blocks),
             "reverted": reverted, "needsTranslation": needs_translation}

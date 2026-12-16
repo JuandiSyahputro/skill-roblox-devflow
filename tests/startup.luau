@@ -237,6 +237,7 @@ for _,item in objects do
 end
 assert(reviewed and not plugin.acknowledged)
 choose("Back")
+assert(not visible("Preview release notes"))
 choose("Release Manager")
 assert(visible("No recorded releases yet."))
 choose("Compare ALPHA → BETA")
@@ -244,7 +245,6 @@ assert(visible("ALPHA v0.0.0 → BETA"))
 choose("Back")
 choose("Rollback guidance")
 choose("Back")
-choose("Back to device setup")
 choose("Preview release notes")
 local found = false
 for _,item in objects do
@@ -252,6 +252,8 @@ for _,item in objects do
 end
 assert(found and not plugin.acknowledged)
 choose("Back")
+assert(visible("Preview release notes") and visible("Rollback guidance"))
+choose("Back to device setup")
 assert(visible("Drafts Mode: On (manual check)"))
 click.fire()
 click.fire()

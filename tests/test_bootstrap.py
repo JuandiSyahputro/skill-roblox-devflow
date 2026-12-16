@@ -150,6 +150,21 @@ class Bootstrap(unittest.TestCase):
             self.assertEqual(node.find("Properties/string[@name='Source']").text,
                              (install.ROOT / "studio-plugin/src" / file).read_text(encoding="utf-8"))
 
+    def test_standalone_package(self):
+        from installer import package
+        out = self.home / "dist"
+        package.build(out)
+        model = (out / "SkillRobloxDevFlow.rbxmx").read_bytes()
+        self.assertEqual(model, install.model())
+        self.assertIn(b'local clipboardKey = ""', model)
+        archive = out / f"skill-roblox-devflow-{install.device.VERSION}.zip"
+        with ZipFile(archive) as bundle:
+            self.assertEqual(bundle.read("dist/SkillRobloxDevFlow.rbxmx"), model)
+            self.assertNotIn("default.project.json", bundle.namelist())
+            self.assertNotIn("dist/SkillRobloxDevFlow.rbxm", bundle.namelist())
+        self.assertEqual(Path(str(archive) + ".sha256").read_text().split()[0],
+                         install.device.sha(archive.read_bytes()))
+
     def test_clipboard_pairing(self):
         self.run_action("install")
         receipt = self.home / ".skill-roblox-devflow/installation.json"

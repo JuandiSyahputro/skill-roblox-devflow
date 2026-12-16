@@ -1,5 +1,6 @@
 """Skill Roblox DevFlow device installer and Studio MCP command generator (no network access)."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -7,7 +8,6 @@ from pathlib import Path
 import platform
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import uuid
@@ -20,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 
 
 def default_home():
@@ -207,6 +207,19 @@ local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Sk
 """
 
 
+def release_title(environment, version, topic, username):
+    """Mirror the ASCII title and byte budget in Project.record."""
+    prefix = f"[{environment}] v{version} "
+    suffix = " @" + username
+    if len(prefix + suffix) >= 48:
+        suffix = ""
+    room = 48 - len(prefix + suffix)
+    if room <= 0:
+        raise ValueError("Version title too long")
+    short = " ".join(re.sub(r"[^ -~]", "", topic).split()) or "Update"
+    return prefix + short[:room] + suffix
+
+
 def studio_command(universe, place, release=None, history=False, confirm=None):
     """Generate reviewed Luau; data is encoded, never interpreted as code."""
     header = studio_header(universe, place)
@@ -229,30 +242,41 @@ return http:JSONEncode(result)"""
         raise ValueError("Release target mismatch")
     if type(release["developer"]) is not int or release["developer"] <= 0:
         raise ValueError("Missing verified Studio developer ID")
+    username = release.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,20}", username):
+        raise ValueError("Supply the verified Studio username")
+    if type(release.get("placeVersion")) is not int or release["placeVersion"] < 0:
+        raise ValueError("Supply the verified Studio placeVersion")
     if not isinstance(release["previousHandover"], str):
         raise ValueError("Missing prior handover")
     for k in ("summary", "details", "handover"):
         if not isinstance(release[k], str) or not release[k].strip():
             raise ValueError("Missing " + k)
+        if len(release[k].encode("utf-8")) > 16000:
+            raise ValueError(k + " exceeds 16000 UTF-8 bytes")
     changes = release_notes.normalize(release.get("changes", [{"summary": release["summary"]}]))
     language = release.get("language", "en")
     notes = release_notes.render(changes, language)
     if notes["needsTranslation"] or notes["reverted"]:
         raise ValueError("Resolve missing translations or reverted changes before recording")
     record = json.dumps(changes, ensure_ascii=False, separators=(",", ":"))
-    if max(len(record.encode()), len(notes["description"].encode())) > 16000:
+    # Project.record appends the verified contributor; send only the body.
+    description = notes["description"] + "\n\n" + release_notes.contributor_block(language, ["@" + username])
+    if max(len(record.encode()), len(description.encode())) > 16000:
         raise ValueError("Shorten the release notes before recording")
+    version = bumped(release["base"], release["kind"])
+    title = release_title(release["environment"], version, notes["topic"], username)
     release = dict(release, changeRecord=record, noteTopic=notes["topic"],
                    description=notes["description"], language=language)
     release.pop("changes", None)
     # The exact proposed record can be reviewed before draft submission.
     # Only the verification result may change between preview and recording.
-    approval = sha(encode(dict(release, verified=False)))
+    approval = sha(encode([dict(release, verified=False), title, description]))
     if confirm is None:
         return encode({"confirmation":approval, "base":release["base"],
-                       "version":bumped(release["base"], release["kind"]),
+                       "version":version, "title":title,
                        "environment":release["environment"], "summary":release["summary"],
-                       "details":release["details"], "description":notes["description"],
+                       "details":release["details"], "description":description,
                        "scopeDigest":release["scopeDigest"]}).decode()
     if confirm != approval or release.get("verified") is not True:
         raise ValueError("Verify shared changes and confirm the exact release preview")
@@ -273,6 +297,9 @@ assert(Project.inspect(storage, game.GameId, game.PlaceId) == root)
 if request.promotion then
     assert(game.PlaceVersion == request.promotion.placeVersion, "Destination save changed")
     request.promotion.contributors = http:JSONEncode(request.promotion.contributors)
+else
+    assert(game.PlaceVersion == request.placeVersion, "Place changed since approval")
+    assert(username == request.username, "Studio username changed")
 end
 return http:JSONEncode(Project.record(root, request, id, username, os.date("!%Y-%m-%dT%H:%M:%SZ")))"""
 
@@ -385,189 +412,14 @@ def bumped(base, kind):
     return result
 
 
-# Keep the task commands in the installer distributed by the v2.5 updater.
-def git(root, *args, optional=False):
-    if any(os.environ.get(k) for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
-        raise ValueError("Use the project's normal Git worktree and index")
-    result = subprocess.run(["git", "--literal-pathspecs", *args], cwd=root,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode and not optional:
-        raise ValueError(result.stderr.decode(errors="replace") or "Git command failed")
-    return result.stdout.decode("utf-8") if not result.returncode else ""
-
-
-def task_snapshot(root):
-    """Fingerprint regular project files; keep source and credentials out of task state."""
-    project = next((p for p in (root, *root.parents) if (p / ".git").exists()), None)
-    if project and project != root:
-        raise ValueError("Start at the Git worktree root")
-    files, dirty, identity = {}, set(), None
-    if project:
-        branch = git(root, "symbolic-ref", "-q", "HEAD", optional=True).strip()
-        head = git(root, "rev-parse", "--verify", "--quiet", "HEAD", optional=True).strip()
-        identity = {"branch": branch, "head": head}
-        status = git(root, "status", "--porcelain=v1", "-z", "--no-renames", "-uall")
-        dirty = {line[3:] for line in status.split("\0") if line}
-        names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
-    else:
-        names = []
-        def fail(error):
-            raise error
-        for folder, dirs, children in os.walk(root, onerror=fail):
-            parent = Path(folder)
-            if parent != root and (parent / ".git").exists():
-                dirs.clear()
-                continue
-            dirs[:] = [d for d in dirs if d not in (".git", ".skill-roblox-devflow", ".venv",
-                       "__pycache__", "node_modules") and not (parent / d).is_symlink()]
-            for d in dirs:
-                check_path(parent / d)
-            names.extend((parent / f).relative_to(root).as_posix() for f in children)
-    for name in names:
-        path = root / name
-        if (not name or ".skill-roblox-devflow" in Path(name).parts or path.is_symlink()
-                or path.name.lower().startswith(".env") or path.suffix.lower() in (".pem",".key",".p12")
-                or path.name in ("id_rsa","id_ed25519","credentials.json") or not path.is_file()):
-            continue
-        digest = hashlib.sha256()
-        with check_path(path).open("rb") as stream:
-            for block in iter(lambda: stream.read(1024*1024), b""):
-                digest.update(block)
-        files[name] = [digest.hexdigest(), path.stat().st_mode & 0o111]
-    return {"files": files, "dirty": sorted(dirty), "git": identity}
-
-
-def task_commit(root, preview, reviewed):
-    identity = preview["git"]
-    if not identity or not identity["branch"]:
-        raise ValueError("Commit requires a Git branch")
-    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
-        if (root / git(root, "rev-parse", "--git-path", marker).strip()).exists():
-            raise ValueError("Finish the current Git operation first")
-    paths = list(preview["changes"])
-    if git(root, "diff", "--cached", "--name-only", "-z", "--", *paths):
-        raise ValueError("Selected files contain staged changes; review manually")
-    added = [p for p in paths if preview["changes"][p]=="added"]
-    if added:
-        git(root, "add", "--intent-to-add", "--", *added)
-    # --only keeps other staged files out of the commit and in the index.
-    git(root, "commit", "--only", "-m", preview["message"], "--", *paths)
-    commit = git(root, "rev-parse", "HEAD").strip()
-    actual = git(root, "diff-tree", "--root", "--no-commit-id", "--no-renames",
-                 "--name-only", "-r", "-z", commit).split("\0")
-    final = task_snapshot(root)
-    if (set(filter(None, actual)) != set(paths) or
-            any(final["files"].get(p) != reviewed[p] for p in paths) or
-            git(root, "show", "-s", "--format=%B", commit).strip() != preview["message"] or
-            git(root, "status", "--porcelain", "-z", "--", *paths) or
-            git(root, "show", "-s", "--format=%P", commit).strip() != identity["head"]):
-        raise ValueError(f"Inspect commit {commit}; verification failed. Do not retry.")
-    return commit
-
-
-def task_step(root, state, args):
-    baseline, history = state / "baseline.json", state / "history.json"
-    old = read(baseline)
-    prior = read(history)
-    records = json.loads(prior) if prior else []
-    if args.step == "history":
-        return records
-    if args.step == "begin":
-        if old:
-            raise ValueError("Active task found. Review it or use task keep first.")
-        base = records[-1]["version"] if records else args.base or "0.0.0"
-        semver(base)
-        if args.base and base != args.base:
-            raise ValueError("Local version changed")
-        start = dict(task_snapshot(root), task=uuid.uuid4().hex, base=base,
-                     history=sha(prior or b""), root=str(root))
-        write(baseline, encode(start), None)
-        return {"task": start["task"], "base": base, "git": start["git"], "excluded": start["dirty"]}
-    if not old:
-        raise ValueError("Run task begin before making changes")
-    start = json.loads(old)
-    if args.step == "keep":
-        baseline.unlink()
-        return {"kept": True}
-    now = task_snapshot(root)
-    if start["root"] != str(root) or start["git"] != now["git"] or start["history"] != sha(prior or b""):
-        raise ValueError("Project, Git HEAD or history changed. Review manually.")
-    before, after = start["files"], now["files"]
-    changed = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
-    blocked = changed.intersection(start["dirty"])
-    for p in changed:
-        if p not in after and ((root / p).exists() or (root / p).is_symlink()):
-            blocked.add(p)
-    eligible = changed - blocked
-    changes = {p: "added" if p not in before else "deleted" if p not in after else "modified"
-               for p in sorted(eligible)}
-    if args.step == "status":
-        return {"changes": changes, "excluded": sorted(blocked), "base": start["base"]}
-    selected = sorted(set(args.path))
-    if not selected or not set(selected) <= eligible:
-        raise ValueError("Select only non-empty task changes from status using --path")
-    if not args.summary or not args.summary.strip() or not args.tests or not args.tests.strip():
-        raise ValueError("Provide a summary and passing test evidence")
-    if not args.passed or not args.action or not args.kind:
-        raise ValueError("Require passing verification, action and release kind")
-    if args.action != "version" and (not now["git"] or not now["git"]["branch"]):
-        raise ValueError("Use version only outside a Git branch")
-    message = {"minor":"feat", "major":"feat!", "patch":"fix"}[args.kind] + ": " + args.summary.strip()
-    if len(message)>200 or not message.isprintable():
-        raise ValueError("Use a short single-line message")
-    preview = {"task":start["task"], "git":now["git"], "action":args.action, "tests":args.tests,
-               "changes":{p:changes[p] for p in selected}, "message":message, "base":start["base"],
-               "version":bumped(start["base"],args.kind) if args.action!="commit" else None,
-               "notes":"\n".join(f"{changes[p].capitalize()}: {p}" for p in selected)}
-    reviewed = {p:after.get(p) for p in selected}
-    token = sha(encode([preview, sha(old), reviewed]))
-    if not args.confirm:
-        return dict(preview, confirmation=token)
-    if token != args.confirm:
-        raise ValueError("Task changed. Preview and obtain fresh approval.")
-    if args.action != "version":
-        preview["commit"] = task_commit(root, preview, reviewed)
-    if preview["version"]:
-        content = encode(records + [preview])
-        write(history, content, prior)
-        if read(history) != content:
-            raise ValueError("Check local history before continuing")
-    baseline.unlink()
-    return preview
-
-
-def task_cli(argv):
-    parser = argparse.ArgumentParser(description="Review local project changes before committing or versioning")
-    parser.add_argument("step", choices=["begin","status","preview","keep","history"])
-    parser.add_argument("--root", type=Path, default=Path.cwd())
-    parser.add_argument("--base")
-    parser.add_argument("--path", action="append", default=[])
-    parser.add_argument("--kind", choices=["major","minor","patch"])
-    parser.add_argument("--action", choices=["commit","version","both"])
-    parser.add_argument("--summary")
-    parser.add_argument("--tests")
-    parser.add_argument("--passed", action="store_true")
-    parser.add_argument("--confirm")
-    args = parser.parse_args(argv)
-    root = args.root.resolve(strict=True)
-    if not root.is_dir() or root == root.parent or root == Path.home():
-        raise ValueError("Select a dedicated project folder")
-    state = check_path(Path.home() / ".skill-roblox-devflow/tasks" / sha(str(root).encode()))
-    if root in state.parents:
-        raise ValueError("Select a project outside DevFlow task storage")
-    state.mkdir(parents=True,exist_ok=True)
-    lock = state / "task.lock"
-    lock.open("x").close()
-    try:
-        sys.stdout.buffer.write(encode(task_step(root,state,args)))
-    finally:
-        lock.unlink()
-
-
 def draft_scan(universe, place):
     """A changed editor buffer is a candidate, never proof of a Drafts row."""
     return studio_header(universe, place) + """
 local editor = game:GetService("ScriptEditorService")
+local studio = game:GetService("StudioService")
+local developer = studio:GetUserId()
+local username = game:GetService("Players"):GetNameFromUserIdAsync(developer)
+assert(studio:GetUserId() == developer and game:GetService("RunService"):IsEdit(), "Studio session changed")
 local candidates, unreadable = {}, {}
 for _,class in {"Workspace","ReplicatedFirst","ReplicatedStorage","ServerScriptService","ServerStorage",
     "StarterGui","StarterPack","StarterPlayer","SoundService","Lighting","TextChatService","Teams"} do
@@ -587,7 +439,7 @@ for _,class in {"Workspace","ReplicatedFirst","ReplicatedStorage","ServerScriptS
     end
 end
 return http:JSONEncode({universe=game.GameId,place=game.PlaceId,placeVersion=game.PlaceVersion,
-    developer=game:GetService("StudioService"):GetUserId(),environment=root:GetAttribute("Environment"),
+    developer=developer,username=username,environment=root:GetAttribute("Environment"),
     version=root:GetAttribute("CurrentVersion"),flags=root.Configuration:GetAttributes(),
     candidates=candidates,unreadable=unreadable})"""
 
@@ -625,7 +477,9 @@ def draft_preview(data):
         raise ValueError("No reviewed drafts")
     ordered = [scope[p] for p in sorted(scope)]
     digest = sha(json.dumps(ordered,ensure_ascii=False,separators=(",",":")).encode())
-    request = dict(release,scopeDigest=digest)
+    if release.get("placeVersion", data["placeVersion"]) != data["placeVersion"]:
+        raise ValueError("Release and draft placeVersion differ")
+    request = dict(release,scopeDigest=digest,placeVersion=data["placeVersion"])
     preview = json.loads(studio_command(request["universe"],request["place"],request))
     preview.pop("confirmation")
     production = request["environment"]=="PRODUCTION"
@@ -644,10 +498,30 @@ def draft_preview(data):
     if not actions:
         raise ValueError("Manual completion required by project policy")
     plan = {k:data[k] for k in ("studioId","placeVersion","flags","message","tests","testsPassed","drafts","release")}
-    tokens = {action:sha(encode([plan,action])) for action in actions}
+    tokens = {action:sha(encode([plan,preview,action])) for action in actions}
     return dict(preview, message=message, tests=data["tests"], drafts=ordered, selectedExisting=existing,
                 actions=actions, confirmations=tokens,
                 saveWithVersion=not production and flags.get("AutoSaveWithNotes") is True), request
+
+
+@contextmanager
+def draft_lock(state):
+    # Never unlink the guard: all processes must lock the same file even after a crash.
+    with check_path(state / "operation.guard").open("a+b") as guard:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                guard.seek(0)
+                msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("Cannot lock draft state. Check for an active helper; do not resubmit.") from exc
+        if check_path(state / "operation.lock").exists():
+            raise ValueError("Legacy operation.lock found. Stop old helpers and reconcile pending.json "
+                             "with Studio before archiving the old lock; do not resubmit.")
+        yield
 
 
 def draft_step(data, state, action=None, confirm=None):
@@ -659,9 +533,7 @@ def draft_step(data, state, action=None, confirm=None):
         raise ValueError("Approval does not match the current draft, action or release")
     state.mkdir(parents=True,exist_ok=True)
     path = state / "pending.json"
-    lock = state / "operation.lock"
-    lock.open("x").close()
-    try:
+    with draft_lock(state):
         raw = read(path)
         receipt = json.loads(raw) if raw else None
         evidence = data.get("evidence",{})
@@ -669,13 +541,16 @@ def draft_step(data, state, action=None, confirm=None):
         if any(read(state/(token+".done")) is not None for token in preview["confirmations"].values()):
             raise ValueError("This action was already verified; do not repeat")
         live = evidence.get("live",{})
-        if (any(live.get(k)!=request[k] for k in ("universe","place","developer","environment"))
+        if (any(live.get(k)!=request[k] for k in ("universe","place","developer","username","environment"))
                 or live.get("studioId")!=data["studioId"] or live.get("flags")!=data["flags"]
                 or live.get("version")!=(receipt.get("version",request["base"]) if receipt else request["base"])):
             raise ValueError("Recheck live target, account, policy and version")
+        verifying_save = receipt is not None and receipt["phase"] == "verify-save"
+        if (type(live.get("placeVersion")) is not int or
+                (not verifying_save and live["placeVersion"] != data["placeVersion"])):
+            raise ValueError("Studio placeVersion changed or missing. Reconcile the pending operation before continuing.")
         if not receipt:
             if (evidence.get("active") is not True or evidence.get("idle") is not True
-                    or live.get("placeVersion")!=data["placeVersion"]
                     or evidence.get("shared")!={d["path"]:d["before"] for d in data["drafts"]}
                     or evidence.get("editor")!={d["path"]:d["after"] for d in data["drafts"]}
                     or sorted(evidence.get("pending",[])) != sorted(d["path"] for d in data["drafts"])):
@@ -706,20 +581,18 @@ def draft_step(data, state, action=None, confirm=None):
                     or evidence.get("versionApproval") != receipt["versionApproval"]
                     or evidence.get("scopeDigest") != receipt["scopeDigest"]):
                 raise ValueError("Verify the linked Studio version before continuing; do not record twice")
+            if (evidence.get("title") != preview["title"]
+                    or evidence.get("description") != preview["description"]):
+                raise ValueError("Read back the exact approved title and description; do not repeat the operation")
             if preview["saveWithVersion"]:
                 if receipt["phase"]=="verify-version":
-                    prefix = f'[{request["environment"]}] v{receipt["version"]} '
-                    if (not evidence.get("title","").startswith(prefix)
-                            or not evidence.get("description","").startswith(preview["description"])):
-                        raise ValueError("Read back the recorded title and description")
                     receipt.update(phase="verify-save", title=evidence["title"],description=evidence["description"])
                     write(path,encode(receipt),raw)
                     return dict(receipt,next="save-once")
+                promotion.verify_save_versions(data["placeVersion"], live["placeVersion"],
+                                               evidence.get("placeVersion"), evidence.get("saveResult"))
                 if (evidence.get("saved") is not True or evidence.get("title") != receipt["title"]
-                        or evidence.get("description") != receipt["description"]
-                        or type(evidence.get("placeVersion")) is not int
-                        or evidence["placeVersion"]<=data["placeVersion"]
-                        or evidence["placeVersion"]!=live.get("placeVersion")):
+                        or evidence.get("description") != receipt["description"]):
                     raise ValueError("Verify Version History; do not save twice")
         if read(path)!=raw:
             raise ValueError("Concurrent operation")
@@ -727,13 +600,9 @@ def draft_step(data, state, action=None, confirm=None):
         path.unlink()
         return {"next":"complete","action":action,"version":receipt.get("version"),
                 "saved":receipt["phase"]=="verify-save"}
-    finally:
-        lock.unlink()
 
 
 def main():
-    if sys.argv[1:2] == ["task"]:
-        return task_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "draft-scan", "draft", "history", "notes", "promote", "verify-promotion"])
     parser.add_argument("--action", choices=["commit","version","both"], help="Approved Studio draft choice")
@@ -796,6 +665,8 @@ def main():
         dst = data["destination"]
         if (args.universe, args.place) != (dst["universe"], dst["place"]):
             raise ValueError("Wrong promotion destination")
+        if args.command == "verify-promotion" and not args.backup:
+            raise ValueError("Supply the verified destination backup with --backup")
         if args.backup:
             checksum = promotion.backup_digest(check_path(args.backup))
             if data.get("backupSha256", checksum) != checksum:

@@ -14,5 +14,5 @@
 
 - Use synthetic examples. Keep machine data, private game IDs, credentials, and local project history out of commits.
 - Run `python3 -m unittest discover -s tests -v`. Report skipped checks separately from passing tests.
-- To build a release, put Rojo on `PATH` and run `python3 installer/package.py`. On Windows, use `py -3` instead of `python3`.
+- To build a release, run `python3 installer/package.py`. On Windows, use `py -3` instead of `python3`.
 - Follow the [contribution guide](CONTRIBUTING.md) for helper checksums and live tests. Use a disposable development place for Studio validation.

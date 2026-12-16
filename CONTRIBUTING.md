@@ -43,7 +43,7 @@ Remove personal details and private project data. If the issue could expose data
 
 ## Check your work
 
-For documentation, preview the Markdown and follow the links. For code changes, use Python 3.9+, [Rojo 7](https://rojo.space/), and the [Luau CLI](https://github.com/luau-lang/luau/releases). Run these commands from the repository root:
+For documentation, preview the Markdown and follow the links. For code changes, use Python 3.9+ and the [Luau CLI](https://github.com/luau-lang/luau/releases). Run these commands from the repository root:
 
 ```sh
 python3 -m unittest discover -s tests -v
