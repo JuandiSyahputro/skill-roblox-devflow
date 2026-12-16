@@ -23,20 +23,27 @@ def download(url):
     return data
 
 
-def fetch(repo, destination, expected=None):
+def latest(repo):
     match = re.fullmatch(r"https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)/?", repo)
     if not match or match[1].split("/")[1] in (".", ".."):
         raise ValueError("Expected https://github.com/OWNER/REPOSITORY")
     slug = match[1]
     release = json.loads(download(f"https://api.github.com/repos/{slug}/releases/latest"))
     tag = release["tag_name"]
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+    if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Expected a stable vX.Y.Z release")
     name = f"skill-roblox-devflow-{tag[1:]}.zip"
     assets = [a for a in release["assets"] if a["name"] == name]
     if len(assets) != 1:
         raise ValueError("Missing or ambiguous release ZIP")
     checksum = assets[0].get("digest") or ""
+    return slug, tag, name, checksum
+
+
+def fetch(repo, destination, expected=None, approved_tag=None):
+    slug, tag, name, checksum = latest(repo)
+    if approved_tag and (tag != approved_tag or checksum != "sha256:" + expected):
+        raise ValueError("Release changed. Check again before updating.")
     if not expected and not re.fullmatch(r"sha256:[0-9a-f]{64}", checksum):
         raise ValueError("Provide a trusted --sha256 for this release")
     data = download(f"https://github.com/{slug}/releases/download/{tag}/{name}")

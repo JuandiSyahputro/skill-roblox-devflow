@@ -19,7 +19,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 
 
 def default_home():
@@ -87,10 +87,15 @@ def diagnose():
 
 
 def files():
+    yield "bootstrap/update.py"
+    yield "bootstrap/install.py"
+    yield "bootstrap/fetch.py"
+    yield "studio-plugin/src/init.server.luau"
     yield "installer/setup.py"
     yield "installer/release_notes.py"
     yield "installer/promotion.py"
     yield "studio-plugin/src/Project.luau"
+    yield "automation/clipboard.py"
     yield "automation/macos/Commit.applescript"
     yield "automation/windows/Commit.ps1"
     yield "automation/windows/Test-Commit.ps1"
@@ -100,7 +105,7 @@ def files():
     yield "skills/skill-roblox-devflow/manifest.json"
 
 
-def install(root, verify=False):
+def install(root, verify=False, *, plan=None, source=ROOT, version=VERSION):
     if check_path(root / ".devflow").exists():
         raise ValueError("Legacy workspace detected. Use migrate-v1 to a separate home.")
     index = root / ".skill-roblox-devflow/managed.json"
@@ -112,11 +117,11 @@ def install(root, verify=False):
     installed = None
     if manifest is not None:
         installed = json.loads(manifest)["version"]
-        if semver(installed) > semver(VERSION):
-            raise ValueError(f"Workspace v{installed} is newer than installer v{VERSION}; update the installer first")
+        if semver(installed) > semver(version):
+            raise ValueError(f"Workspace v{installed} is newer than installer v{version}; update the installer first")
     for name in files():
         local = name.removeprefix(SKILL)
-        payload[dest + local] = (ROOT / (name if (ROOT / SKILL / "SKILL.md").is_file() else local)).read_bytes()
+        payload[dest + local] = (source / (name if (source / SKILL / "SKILL.md").is_file() else local)).read_bytes()
     # One authoritative skill. Thin entry points support agents without native discovery.
     pointer = ("For this Roblox workspace use the skill-roblox-devflow skill. If unavailable, read "
                ".agents/skills/skill-roblox-devflow/SKILL.md and its references. Verify live Studio "
@@ -124,7 +129,7 @@ def install(root, verify=False):
     for name in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursor/rules/skill-roblox-devflow.mdc"):
         prefix = "---\nalwaysApply: true\n---\n" if name.endswith(".mdc") else ""
         payload[name] = (prefix + pointer).encode()
-    payload[".skill-roblox-devflow/device.json"] = encode(diagnose())
+    payload[".skill-roblox-devflow/device.json"] = encode({**diagnose(), "version": version})
     pending = []
     for name, content in payload.items():
         path = root / name
@@ -141,6 +146,9 @@ def install(root, verify=False):
                   f"Outdated workspace v{installed}" if installed != VERSION else
                   f"Workspace v{installed} needs repair")
         raise ValueError(f"{status}; installer v{VERSION}; {len(pending)} managed files need installation or repair")
+    if plan is not None:
+        plan.extend((path, old, content) for path, content, old in pending)
+        return len(pending)
     for path, content, old in pending:
         if old is not None:
             backup = root / ".skill-roblox-devflow/backups" / sha(old) / path.relative_to(root)

@@ -104,10 +104,10 @@ Choose the row that matches what you see in Studio:
 | **New Baseplate** | Choose **Continue developing locally**. Save the place to a file, then send the wizard's prompt to your agent. Keep the workspace path it gives you. |
 | **Ready to put a local game on Roblox** | Choose **Create a cloud experience**. Follow Studio's publish steps yourself, then select **Check cloud IDs**. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
 | **Existing cloud place** | Check the experience and place IDs, then choose **Use this place**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
-| **Joining a team that already uses Skill Roblox DevFlow** | On **Device Setup**, send the displayed prompt to your agent. Check Drafts Mode separately before editing scripts. |
+| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check Drafts Mode**, then **Connect your agent**. Send the prompt. After your agent verifies the workspace, choose **Review setup** and finish. |
 
 > [!TIP]
-> With the wizard focused, use **↑ / ↓** to move and **Enter** to choose. To copy instructions, choose **Select prompt**, press **⌘C** on Mac or **Ctrl+C** on Windows, then paste into your agent's chat.
+> With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. With the [clipboard companion](#one-click-prompt-copy) running, choose **Copy prompt**, then paste into your agent's chat.
 
 The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
 
@@ -119,6 +119,25 @@ Use **SINGLE** for one development place. If your team has separate places for d
 On new development profiles, assisted commits require approval and verified changes can be saved automatically with notes. **PRODUCTION** uses manual commits and saves. [Compare environment settings](docs/configuration.md).
 
 </details>
+
+## Update DevFlow
+
+Open **DevFlow updates** in the wizard. If you see **Update available**, choose **View changelog** to read the changes. Choose **Update now** to review what will change, then **Download and install** to begin. You can also choose **Remind me tomorrow** or **Skip this version**.
+
+The managed plugin uses the [local companion](#one-click-prompt-copy) for installation. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
+
+## One-click prompt copy
+
+Use the managed plugin from the [installer](INSTALL.md). Restart Studio after updating. From the installed skill folder or the extracted toolkit, run the optional companion in a terminal:
+
+| Computer | Command |
+| --- | --- |
+| Mac | `python3 automation/clipboard.py` |
+| Windows | `py -3 automation\clipboard.py` |
+
+Keep that terminal open. Click **Copy prompt** in Studio. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. When you see **Copied!**, paste with **⌘V** or **Ctrl+V**. If the permission prompt took a while, use **Retry copy**.
+
+Stop the companion with **Ctrl+C** in its terminal. If it’s unavailable, the wizard selects the text for **⌘C** or **Ctrl+C**. The standalone `.rbxm` uses **Select prompt** and manual copying.
 
 ## Check Drafts Mode
 
@@ -137,7 +156,7 @@ The wizard doesn't change the switch or remember your answer. The agent checks a
 
 ## Preview release notes
 
-Open **Device Setup → Preview release notes** in a configured cloud place. Copy the prompt to your agent, or ask:
+Under **Release tools**, choose **Preview release notes** in a configured cloud place. Copy the prompt to your agent, or ask:
 
 ```text
 Generate an English title and description for all recorded ALPHA changes.
@@ -156,7 +175,7 @@ For new verified changes, DevFlow stores both fields in the project. Studio's MC
 
 Starting in **v2.4.0**, Environment Promotion and Release Manager ship together.
 
-Open **Device Setup → Release Manager** to review recorded releases, inspect rollback guidance, or copy a comparison prompt. Open both configured places in separate Studio sessions and ask:
+Under **Release tools**, choose **Release Manager** to review recorded releases, inspect rollback guidance, or copy a comparison prompt. Open both configured places in separate Studio sessions and ask:
 
 ```text
 Preview ALPHA to BETA. Show the exact changes, contributors and version notes.
@@ -197,6 +216,7 @@ If you use **Team Create drafts**, your agent can suggest a commit message and v
 | My agent can't see my place | Stop the playtest, check the [Studio MCP connection](https://create.roblox.com/docs/studio/mcp), and ask the agent to list open places again. |
 | I see `0` for both IDs | Choose **Continue developing locally**. Cloud setup becomes available after you register the experience on Roblox. |
 | The commit dialog needs manual input | Use the reviewed message to finish the pending commit once. Ask the agent to verify it before continuing. See [desktop permissions](skills/skill-roblox-devflow/references/device.md). |
+| AutoCommit reports missing permissions or multiple Studio processes | Ask your agent: “Check AutoCommit permissions for the selected Studio window without committing.” The [Windows and macOS checks](skills/skill-roblox-devflow/references/device.md#read-only-permission-diagnostics) support a verified process ID. |
 
 Still stuck? [Open an issue](https://github.com/JuandiSyahputro/skill-roblox-devflow/issues/new/choose) with your OS, agent, and the last step that worked. Remove private project details first.
 

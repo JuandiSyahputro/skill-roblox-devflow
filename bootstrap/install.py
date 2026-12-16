@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import secrets
 import sys
 from xml.etree import ElementTree as ET
 
@@ -38,7 +39,7 @@ def plugin_dir(home, system, env):
     return None
 
 
-def model():
+def model(clipboard_key=None, source_root=ROOT):
     # Same Script/ModuleScript tree as default.project.json, without requiring Rojo.
     tree = ET.Element("roblox", version="4")
     parent = tree
@@ -51,17 +52,21 @@ def model():
         ET.SubElement(props, "string", name="Name").text = name
         if index == 0:
             ET.SubElement(props, "token", name="RunContext").text = "0"
-        ET.SubElement(props, "string", name="Source").text = (
-            ROOT / "studio-plugin/src" / file).read_text(encoding="utf-8")
+        source = (source_root / "studio-plugin/src" / file).read_text(encoding="utf-8")
+        if index == 0 and clipboard_key:
+            if len(clipboard_key) != 64 or any(c not in "0123456789abcdef" for c in clipboard_key):
+                raise ValueError("Invalid local clipboard pairing")
+            source = source.replace('local clipboardKey = ""', f'local clipboardKey = "{clipboard_key}"', 1)
+        ET.SubElement(props, "string", name="Source").text = source
         parent = item
     return ET.tostring(tree, encoding="utf-8")
 
 
-def payload():
-    result = {name.removeprefix(device.SKILL): (ROOT / name).read_bytes()
+def payload(source=ROOT, version=device.VERSION):
+    result = {name.removeprefix(device.SKILL): (source / name).read_bytes()
               for name in device.files()}
     manifest = json.loads(result["manifest.json"])
-    if manifest["name"] != "skill-roblox-devflow" or manifest["version"] != device.VERSION:
+    if manifest["name"] != "skill-roblox-devflow" or manifest["version"] != version:
         raise ValueError("Skill and installer versions differ")
     actual = {k: device.sha(v) for k, v in result.items() if k.startswith("automation/")}
     if actual != manifest["sha256"]:
@@ -99,7 +104,8 @@ def apply(changes, state_dir):
         raise
 
 
-def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False, confirm=False):
+def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False, confirm=False,
+           *, source=ROOT, version=device.VERSION, plan=None):
     state_dir = device.check_path(home / ".skill-roblox-devflow")
     receipt = state_dir / "installation.json"
     previous = device.read(receipt)
@@ -120,7 +126,7 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
     if previous is None and command != "install":
         raise ValueError("No managed installation. Run install first.")
     if previous is not None and command != "uninstall":
-        before, after = device.semver(state["version"]), device.semver(device.VERSION)
+        before, after = device.semver(state["version"]), device.semver(version)
         if after < before:
             raise ValueError("Refusing a downgrade")
         if migrating and before[0] != 1:
@@ -132,7 +138,7 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
         roots.add(AGENTS[agent])
     if not roots or not roots <= set(AGENTS.values()):
         raise ValueError("Invalid skill roots")
-    content = payload()
+    content = payload(source, version)
     targets = {}
     old_paths = set()
     for name in sorted(roots):
@@ -142,7 +148,8 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
             raise ValueError(f"Review the unmanaged legacy skill: {old_folder}")
         for relative, data in content.items():
             targets[folder / relative] = data
-            if relative not in ("installer/release_notes.py", "installer/promotion.py"):
+            if not relative.startswith("bootstrap/") and relative not in (
+                    "studio-plugin/src/init.server.luau", "installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py"):
                 old_paths.add(old_folder / relative)
     notices = []
     prior_plugin = state.get("plugins")
@@ -157,13 +164,16 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
         if not plugins or not plugins.is_dir():
             notices.append("Plugin not installed. Open Studio's Plugins Folder and rerun install --plugins PATH.")
             plugins = None
+    clipboard_key = None
     if plugins:
         if not plugins.is_absolute() or (not plugins.is_dir() and command != "uninstall"):
             raise ValueError("Specify an existing Studio Plugins folder")
         for name in ("SkillRobloxDevFlow.rbxm", "SkillRobloxDevFlow.lua", "RobloxDevFlow.rbxm", "RobloxDevFlow.lua"):
             if (plugins / name).exists() and command != "uninstall":
                 raise ValueError(f"Another plugin exists: {plugins / name}. Avoid loading two copies.")
-        targets[plugins / MODEL] = model()
+        # Only the installed plugin and its private receipt share this pairing.
+        clipboard_key = state.get("clipboardKey") or secrets.token_hex(32)
+        targets[plugins / MODEL] = model(clipboard_key, source)
         old_plugin = plugins / "RobloxDevFlow.rbxmx"
         if not migrating and old_plugin.exists() and command != "uninstall":
             raise ValueError(f"Review the legacy plugin: {old_plugin}")
@@ -200,17 +210,20 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
     if problems:
         raise ValueError("\n".join(problems))
     new = None if command == "uninstall" else device.encode({
-        "version": device.VERSION, "roots": sorted(roots), "files": hashes,
+        "version": version, "roots": sorted(roots), "files": hashes,
         "plugins": str(plugins) if plugins else None,
+        "clipboardKey": clipboard_key,
     })
     if previous != new:
         changes.append((receipt, previous, new))
     changes.extend(retire)
     if command == "verify" and changes:
         raise ValueError("Missing or outdated files; run repair from the matching reviewed package")
-    if not dry_run and command != "verify":
+    if plan is not None:
+        plan.extend(changes)
+    elif not dry_run and command != "verify":
         apply(changes, state_dir)
-    return {"action": command, "dryRun": dry_run, "version": state.get("version") if new is None else device.VERSION,
+    return {"action": command, "dryRun": dry_run, "version": state.get("version") if new is None else version,
             "filesChangedOrPlanned": len(changes), "agent": agent,
             "skillFolders": [str(home / n / "skills/skill-roblox-devflow") for n in sorted(roots)],
             "plugin": str(plugins / MODEL) if plugins else None, "notices": notices,

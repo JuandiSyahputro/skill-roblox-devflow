@@ -12,6 +12,18 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.5.0 — Smart Updater and guided setup
+
+- Check stable releases daily or on demand, read the changelog and choose when to install. Use the paired companion or `bootstrap/update.py` to verify the download, back up managed files and refresh workspaces.
+
+- Copy prompts with one click using the optional paired macOS or Windows companion. Manual selection remains available.
+
+- Follow project and device setup with progress indicators, clear environment descriptions and separate agent prompts. Use Back or Left Arrow to review choices.
+
+- Check Windows desktop session, elevation and UI Automation access before opening a commit dialog.
+- Check macOS System Events and Accessibility window access separately from commit controls.
+- Allow a verified Studio PID when multiple processes are running. Refuse ambiguous targets.
+
 ## 2.4.0 — Environment Promotion and Release Manager
 
 This release combines the planned v2.3.0 promotion workflow and v2.4.0 Studio interface. Users can upgrade directly from v2.1.0.

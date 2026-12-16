@@ -137,6 +137,21 @@ Use `--skip-plugin` for a skill-only first installation. If an earlier `.rbxm` e
 
 When the developer later requests project setup, load the installed skill and ask which experience and place to configure. Each developer sets up their own device.
 
+## Update an existing installation
+
+**Coming from v2.4.0 or earlier?** Older plugins cannot show the new notification. For a managed v2 installation, obtain a reviewed v2.5.0 or newer package first. Run the command below from that package after the release is published. For v1, use the migration steps above. Standalone `.rbxm` users should replace their single plugin with the verified release model.
+
+| Platform | Command |
+| --- | --- |
+| macOS | `python3 bootstrap/update.py` |
+| Windows | `py -3 bootstrap\update.py` |
+
+The command shows the installed and latest stable versions and asks before downloading. Add `--check` to compare only, or `--global-only` to exclude workspaces. From v2.5.0 onward you can also run it from your installed skill folder.
+
+**In Studio:** Open **DevFlow updates**. Allow `api.github.com` for release checks. Use **Daily checks: On** to turn off the startup check, or **Check now** at any time. To install, start the [companion](README.md#one-click-prompt-copy), choose **Update now**, review the scope, then **Download and install**. Restart Studio, the companion and your agent after verification.
+
+By default both paths include existing managed local and cloud workspaces under `Documents/Roblox/SkillRobloxDevFlow`. Custom roots use the separate workspace instructions below. Updates stop on conflicting edits. Close other installers and reconcile the indicated files before retrying. Backups are under `~/.skill-roblox-devflow/backups`.
+
 ## Maintenance
 
 From a reviewed package, run `python3 bootstrap/install.py COMMAND` on macOS or `py -3 bootstrap/install.py COMMAND` on Windows. Replace `COMMAND` with one of the following. Preview any write operation with `--dry-run`.

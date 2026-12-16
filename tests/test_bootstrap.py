@@ -1,4 +1,7 @@
 import io
+import http.client
+import threading
+import time
 import json
 from pathlib import Path
 import subprocess
@@ -9,7 +12,8 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from bootstrap import fetch, install
+from bootstrap import fetch, install, update
+from automation import clipboard
 
 
 class Bootstrap(unittest.TestCase):
@@ -31,7 +35,7 @@ class Bootstrap(unittest.TestCase):
         receipt.parent.mkdir()
         files = {}
         for path in [plugin, *(folder / key for key in install.payload()
-                               if key not in ("installer/release_notes.py", "installer/promotion.py"))]:
+                               if not key.startswith("bootstrap/") and key not in ("studio-plugin/src/init.server.luau","installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py"))]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"previous")
             files[str(path)] = install.device.sha(b"previous")
@@ -145,6 +149,89 @@ class Bootstrap(unittest.TestCase):
             self.assertEqual(node.get("class"), kind)
             self.assertEqual(node.find("Properties/string[@name='Source']").text,
                              (install.ROOT / "studio-plugin/src" / file).read_text(encoding="utf-8"))
+
+    def test_clipboard_pairing(self):
+        self.run_action("install")
+        receipt = self.home / ".skill-roblox-devflow/installation.json"
+        key = json.loads(receipt.read_bytes())["clipboardKey"]
+        self.assertEqual(len(key), 64)
+        self.assertIn(key.encode(), (self.plugins / install.MODEL).read_bytes())
+        self.assertNotIn(key.encode(), install.model())
+        self.assertNotIn(key.encode(), (self.folder / "automation/clipboard.py").read_bytes())
+        self.run_action("update")
+        self.assertEqual(key, json.loads(receipt.read_bytes())["clipboardKey"])
+
+    def test_smart_update_preflight_and_apply(self):
+        self.run_action("install")
+        receipt = self.home / ".skill-roblox-devflow/installation.json"
+        old = json.loads(receipt.read_bytes())
+        old["version"] = "2.4.0"
+        receipt.write_bytes(install.device.encode(old))
+        base = self.home / "data"
+        root = base / "projects/101/places/202"
+        install.device.install(root)
+        snapshot = root / ".skill-roblox-devflow/snapshot.json"
+        snapshot.write_bytes(b"preserve")
+        skill = root / ".agents/skills/skill-roblox-devflow/SKILL.md"
+        original = skill.read_bytes()
+        skill.write_bytes(b"edited")
+        args = self.home, install.ROOT, install.device.VERSION, base
+        with self.assertRaisesRegex(ValueError,"overwrite"):
+            update.apply_release(*args)
+        self.assertEqual(update.installed(self.home), "2.4.0")
+        self.assertEqual(skill.read_bytes(), b"edited")
+        skill.unlink()
+        self.assertEqual(update.apply_release(*args), 1)
+        self.assertEqual(skill.read_bytes(), original)
+        self.assertEqual(snapshot.read_bytes(), b"preserve")
+        self.run_action("verify")
+        with self.assertRaisesRegex(ValueError,"changed"):
+            update.apply_release(*args)
+
+    def test_update_pins_release_before_download(self):
+        self.run_action("install")
+        with patch.object(fetch, "latest", return_value=("owner/repo","v3.0.1","file","sha256:"+"a"*64)), \
+                patch.object(fetch, "download") as download:
+            with self.assertRaisesRegex(ValueError,"changed"):
+                update.update(self.home, "3.0.0", "a"*64, None)
+            download.assert_not_called()
+
+    def test_clipboard_loopback(self):
+        text = "Load skill-roblox-devflow. Verify ALPHA → BETA."
+        with clipboard.HTTPServer(("127.0.0.1",0), clipboard.PromptHandler) as server, \
+                patch.object(clipboard, "copy_prompt") as copy:
+            server.pairing = "a"*32 + "b"*32
+            def post(content=text, path="/v1/copy", **headers):
+                thread = threading.Thread(target=server.handle_request, daemon=True)
+                thread.start()
+                client = http.client.HTTPConnection(*server.server_address,timeout=3)
+                try:
+                    client.request("POST",path,content.encode(),{
+                        "X-DevFlow-Key":"a"*32, "X-DevFlow-Time":str(int(time.time())), **headers})
+                    result = client.getresponse()
+                    return result.status, result.read()
+                finally:
+                    client.close()
+                    thread.join(3)
+            self.assertEqual(post(**{"X-DevFlow-Key":"invalid"})[0],403)
+            self.assertEqual(post(Origin="https://example.com")[0],403)
+            self.assertEqual(post(**{"X-DevFlow-Time":"0"})[0],400)
+            self.assertEqual(post("unrelated")[0],400)
+            self.assertEqual(post(text+"\nmore")[0],400)
+            self.assertEqual(post(text+"a"*2048)[0],400)
+            copy.assert_not_called()
+            self.assertEqual(post(),(200,b"copied:"+b"b"*32))
+            copy.assert_called_once_with(text)
+            copy.side_effect = OSError("Clipboard busy")
+            self.assertEqual(post()[0],503)
+            with patch.object(clipboard.update, "update", return_value=0) as apply:
+                request = "2.10.0 " + "c"*64 + " global"
+                self.assertEqual(post(request,"/v1/update",Origin="https://example.com")[0],403)
+                self.assertEqual(post(request,"/v1/update",**{"X-DevFlow-Key":"invalid"})[0],403)
+                self.assertEqual(post(request+" extra","/v1/update")[0],400)
+                apply.assert_not_called()
+                self.assertEqual(post(request,"/v1/update"),(200,b"updated:2.10.0:0:"+b"b"*32))
+                apply.assert_called_once_with(Path.home(),"2.10.0","c"*64,None)
 
     def test_release_fetch_is_data_only(self):
         repo = "https://github.com/example/skill-roblox-devflow"

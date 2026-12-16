@@ -6,7 +6,13 @@ $path = Join-Path $PSScriptRoot 'Commit.ps1'
 $errorsFound = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errorsFound)
 if ($errorsFound.Count) { throw ($errorsFound -join "`n") }
+$native = $ast.Find({ param($node)
+    $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+        $node.Value -like '*public static class DevFlowAccess*'
+}, $true)
+Add-Type -TypeDefinition $native.Value
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    if ([DevFlowAccess]::Elevated($PID) -isnot [bool]) { throw 'Cannot query own elevation.' }
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     foreach ($pattern in @([System.Windows.Automation.WindowPattern]::Pattern,
         [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.ValuePattern]::Pattern)) {
@@ -14,11 +20,35 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
     }
     'PASS Windows UI Automation assemblies'
 }
-# Load just the decision function. Do not run the helper entry point.
-$fn = $ast.EndBlock.Statements | Where-Object {
-    $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Invoke-ApprovedCommit'
+# Load decision functions only. Do not run the helper entry point.
+$functions = $ast.EndBlock.Statements | Where-Object {
+    $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $_.Name -in 'Invoke-ApprovedCommit','Select-Studio','Test-DesktopAccess'
 }
-. ([scriptblock]::Create($fn.Extent.Text))
+foreach ($fn in $functions) { . ([scriptblock]::Create($fn.Extent.Text)) }
+
+function Expect-Block($Action, $Reason) {
+    try { & $Action }
+    catch {
+        if ($_.Exception.Message -notlike "$Reason*") { throw }
+        "PASS $Reason"
+        return
+    }
+    throw "Expected refusal: $Reason"
+}
+$processes = @([pscustomobject]@{Id=11;SessionId=1}, [pscustomobject]@{Id=12;SessionId=1},
+               [pscustomobject]@{Id=13;SessionId=2})
+if ((Select-Studio $processes 1 12).Id -ne 12) { throw 'Selected wrong process.' }
+if ((Select-Studio $processes 2 0).Id -ne 13) { throw 'Wrong session.' }
+Test-DesktopAccess $true $false $false
+'PASS selected PID and equivalent elevation'
+Expect-Block { Select-Studio $processes 1 0 } 'Multiple Studio'
+Expect-Block { Select-Studio $processes 1 13 } 'Studio belongs to another'
+Expect-Block { Select-Studio $processes 1 14 } 'Verified Studio PID'
+Expect-Block { Select-Studio @() 1 0 } 'No Roblox Studio'
+Expect-Block { Test-DesktopAccess $false $false $false } 'Use an interactive'
+Expect-Block { Test-DesktopAccess $true $false $true } 'Elevation mismatch'
+Expect-Block { Test-DesktopAccess $true $true $false } 'Elevation mismatch'
 
 function Get-CommitState {
     $script:reads++

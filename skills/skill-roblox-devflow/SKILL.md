@@ -13,6 +13,8 @@ For installation or maintenance of the skill itself, follow the reviewed reposit
 
 ## Discover before acting
 
+For desktop permission checks, cloud onboarding and before opening a native commit dialog, follow [read-only permission diagnostics](references/device.md#read-only-permission-diagnostics) on the actual host. A diagnostic never authorizes submission.
+
 For v1 upgrades follow **Upgrade from v1** in the reviewed v2 INSTALL.md. Check for `ServerStorage.DevFlow` before creating a configuration. If present, require a backup, review references and obtain explicit approval for that specific folder rename in the wizard. Stop if both roots exist. Never infer permission to migrate a game from a device upgrade. Keep the previous workspace until migration is verified.
 
 1. Connect to Studio MCP. Load relevant Studio skills and current guidance. List Studio sessions. Only use Edit mode; pass the selected studio ID on every call. Never guess from a title.

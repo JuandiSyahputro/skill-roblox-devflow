@@ -277,8 +277,11 @@ class SkillRobloxDevFlow(unittest.TestCase):
         plugin = (tool.ROOT / "studio-plugin/src/init.server.luau").read_text(encoding="utf-8")
         fixture = (tool.ROOT / "tests/startup.luau").read_text(encoding="utf-8")
         script = self.root.parent / "startup.luau"
-        script.write_text(fixture.replace("-- INSERT_PLUGIN", plugin), encoding="utf-8")
-        subprocess.run(["luau", str(script)], check=True, timeout=10)
+        paired = plugin.replace('local clipboardKey = ""', 'local clipboardKey = "' + "a"*32 + "b"*32 + '"')
+        self.assertNotEqual(plugin, paired)
+        for source in (plugin, paired):
+            script.write_text(fixture.replace("-- INSERT_PLUGIN", source), encoding="utf-8")
+            subprocess.run(["luau", str(script)], check=True, timeout=10)
 
     @unittest.skipUnless(shutil.which("luau-compile"), "install Luau CLI for compile checks")
     def test_compile_plugin_and_commands(self):

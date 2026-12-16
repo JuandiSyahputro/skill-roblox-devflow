@@ -25,16 +25,45 @@ on run argv
 		set approvedPID to (item 2 of argv) as integer
 		set msg to item 3 of argv
 		if approvedPID < 1 or msg is "" or (length of msg) > 200 or msg contains return or msg contains linefeed or msg contains tab then error "Invalid PID or message."
-	else if modeName is not "check" or (count argv) is not 1 then
-		error "Usage: check | submit <verified Studio PID> <approved message>"
+	else if (modeName is "diagnose" or modeName is "check") and (count argv) ≤ 2 then
+		set approvedPID to 0
+		if (count argv) is 2 then
+			set approvedPID to (item 2 of argv) as integer
+			if approvedPID < 1 then error "Invalid Studio PID."
+		end if
+	else
+		error "Usage: diagnose [PID] | check [PID] | submit <verified Studio PID> <approved message>"
 	end if
 	tell application "System Events"
-		set studios to every application process whose bundle identifier is "com.Roblox.RobloxStudio"
-		if (count studios) is not 1 then error "Expected exactly one Roblox Studio process."
-		set studio to item 1 of studios
+		-- A process resolved by name can alias another Studio instance. Keep an ID reference.
+		set studioIDs to id of every application process whose bundle identifier is "com.Roblox.RobloxStudio"
+		if (count studioIDs) is 0 then error "No Roblox Studio process found."
+		if approvedPID is 0 and (count studioIDs) > 1 then
+			set candidates to ""
+			set pidList to unix id of every application process whose bundle identifier is "com.Roblox.RobloxStudio"
+			repeat with candidate in pidList
+				set candidates to candidates & " " & ((contents of candidate) as string)
+			end repeat
+			error "Multiple Studio processes. Supply a verified PID. Candidates:" & candidates
+		end if
+		set selectedID to missing value
+		repeat with itemID in studioIDs
+			set procID to contents of itemID
+			if approvedPID is 0 or (unix id of application process id procID) is approvedPID then
+				if selectedID is not missing value then error "Ambiguous Studio PID."
+				set selectedID to procID
+			end if
+		end repeat
+		if selectedID is missing value then error "Verified Studio PID is no longer running."
+		set studio to a reference to application process id selectedID
 		set studioPID to unix id of studio
-		if modeName is "submit" then
-			if studioPID is not approvedPID then error "Studio PID changed."
+		if approvedPID is not 0 and studioPID is not approvedPID then error "Studio PID changed."
+		if modeName is "diagnose" then
+			if role of studio is not "AXApplication" then error "Accessibility application role unavailable."
+			set windowCount to count of windows of studio
+			if windowCount is 0 then error "System Events and Accessibility application role readable, but no Studio windows exposed for PID " & studioPID & ". Window access unverified."
+			set roleName to role of window 1 of studio
+			return "READ ONLY: PID " & studioPID & " System Events window readable: " & roleName & ". Commit controls untested."
 		end if
 		if not (frontmost of studio) then error "Bring the verified Roblox Studio dialog to the front."
 		set dlg to value of attribute "AXFocusedWindow" of studio

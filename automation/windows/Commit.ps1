@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding(PositionalBinding=$false)]
 param(
-    [ValidateSet('check','submit')][string]$Mode = 'check',
+    [ValidateSet('diagnose','check','submit')][string]$Mode = 'check',
     [int]$StudioProcessId,
     [string]$DialogId,
     [string]$Message
@@ -11,6 +11,34 @@ Set-StrictMode -Version 2.0
 if ($Mode -eq 'submit' -and ($StudioProcessId -lt 1 -or [string]::IsNullOrWhiteSpace($DialogId) -or
     [string]::IsNullOrWhiteSpace($Message) -or $Message.Length -gt 200 -or $Message -match '[\p{Cc}\u2028\u2029]')) {
     throw 'Submit requires the verified Studio PID, READY DialogId and one approved line of 1-200 characters.'
+}
+
+function Select-Studio($Processes, $Session, $Target) {
+    $localStudios = @($Processes | Where-Object { $_.SessionId -eq $Session })
+    if ($Target -lt 0) { throw 'Invalid Studio PID.' }
+    if ($Target -gt 0) {
+        $selected = @($localStudios | Where-Object { $_.Id -eq $Target })
+        if ($selected.Count -eq 1) { return $selected[0] }
+        if (@($Processes | Where-Object { $_.Id -eq $Target }).Count) {
+            throw 'Studio belongs to another Windows session. Use the same interactive desktop.'
+        }
+        throw 'Verified Studio PID is no longer running.'
+    }
+    if (!$localStudios.Count) {
+        if ($Processes.Count) { throw 'Studio belongs to another Windows session.' }
+        throw 'No Roblox Studio process found.'
+    }
+    if ($localStudios.Count -ne 1) {
+        throw "Multiple Studio processes. Supply the verified -StudioProcessId. Candidates: $($localStudios.Id -join ', ')"
+    }
+    return $localStudios[0]
+}
+
+function Test-DesktopAccess($Interactive, $HostElevated, $StudioElevated) {
+    if (!$Interactive) { throw 'Use an interactive Windows desktop.' }
+    if ($HostElevated -ne $StudioElevated) {
+        throw 'Elevation mismatch. Run Studio and the agent as the same standard user without Run as administrator.'
+    }
 }
 
 function Get-Pattern($Element, $Pattern, $Label) {
@@ -105,11 +133,61 @@ function Invoke-ApprovedCommit($ExpectedKey, $Text) {
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or $PSVersionTable.PSEdition -ne 'Desktop') {
     throw 'Use Windows PowerShell 5.1 (powershell.exe) on the interactive Studio desktop.'
 }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$studios = @(Get-Process -Name RobloxStudioBeta,RobloxStudio -ErrorAction SilentlyContinue |
-    Where-Object { $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId })
-if ($studios.Count -ne 1) { throw 'Expected exactly one Roblox Studio process in this session.' }
-$studio = $studios[0]
+$caller = [Diagnostics.Process]::GetCurrentProcess()
+$studios = @(Get-Process -Name RobloxStudioBeta,RobloxStudio -ErrorAction SilentlyContinue)
+$studio = Select-Studio $studios $caller.SessionId $StudioProcessId
+try {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    # Query only the elevation bit. Never request write access or elevate the helper.
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class DevFlowAccess {
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int length, out int used);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    public static bool Elevated(int pid) {
+        IntPtr process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (process == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            IntPtr token;
+            if (!OpenProcessToken(process, 8, out token)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                int value, used;
+                if (!GetTokenInformation(token, 20, out value, 4, out used))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return value != 0;
+            } finally { CloseHandle(token); }
+        } finally { CloseHandle(process); }
+    }
+}
+'@
+    $hostElevated = [DevFlowAccess]::Elevated($caller.Id)
+    $studioElevated = [DevFlowAccess]::Elevated($studio.Id)
+    Test-DesktopAccess ([Environment]::UserInteractive) $hostElevated $studioElevated
+    if ($studio.MainWindowHandle -eq [IntPtr]::Zero) { throw 'No visible Studio window. Check the interactive desktop.' }
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($studio.MainWindowHandle)
+    if ($null -eq $window -or $window.Current.ProcessId -ne $studio.Id -or $studio.HasExited) {
+        throw 'Cannot verify the Studio window owner. Check the desktop and target PID.'
+    }
+    if ($Mode -eq 'diagnose') {
+        "READ ONLY: PID $($studio.Id) Session $($caller.SessionId) Elevated=$studioElevated UI Automation window readable. Commit controls untested."
+        return
+    }
+} catch {
+    $cause = $_.Exception.GetBaseException()
+    if ($cause -is [UnauthorizedAccessException] -or $cause.HResult -eq -2147024891 -or
+        ($cause -is [ComponentModel.Win32Exception] -and $cause.NativeErrorCode -eq 5)) {
+        throw 'Windows denied access. Check desktop session, elevation and organization policy. Do not bypass policy.'
+    }
+    throw
+}
 if ($Mode -eq 'check') {
     $state = Get-CommitState
     if ($state.Field.Current.Value -cne '') { throw 'Message already populated. Review manually.' }

@@ -10,6 +10,10 @@ Use the reviewed release package or source checkout. Never synthesize personal p
 
 During cloud setup run the [Drafts Mode check](workflow.md#verify-drafts-mode). Device installation and draft readiness are separate. If disabled or uncertain, report the blocker and use **Finish device setup only**. The wizard's manual answer is temporary.
 
+## Smart Updater
+
+From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 bootstrap/update.py --check` to compare the installation with the official stable release. On Windows use `py -3`. For an approved upgrade, run without `--check` and confirm the version and scope. Use `--global-only` unless the developer wants all default managed workspaces refreshed too. Custom locations require separate workspace preflight. The Studio wizard uses the paired companion for the same update. Restart the companion, Studio and agent after verification.
+
 ## Workspace preflight
 
 Run `python3 installer/setup.py check --universe U --place P` from the reviewed **user-level installation** or current release checkout, not the project's own copy. Use the verified storage location, including `--home` for custom roots. If only a workspace copy is available, report its version and that freshness is unknown. Do not use the game's `CurrentVersion` as the tool version.
@@ -31,13 +35,26 @@ When the agent next sees a selected cloud place, check whether the current works
 
 Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` with the original `--home` if applicable. Show the preview and ask explicit permission to move this folder to this exact destination. Recheck Studio IDs, then repeat with `--confirm TOKEN` from the preview. Stop on any conflict; never merge or overwrite. Open the new folder and run `check` before normal cloud onboarding and sync. The retained `local.json` records provenance only. Do not upload private notes or assume the place itself was transferred.
 
+## Optional clipboard companion
+
+For one-click copy, use the managed plugin and verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root. Keep it running during use; Ctrl+C stops it. Never print or share the pairing key. Restart Studio after installing. The first **Copy prompt** click may request permission for `127.0.0.1:48763`. If unavailable, use the selected text with ⌘C or Ctrl+C. The standalone model uses manual selection.
+
+## Read-only permission diagnostics
+
+During cloud device setup, on permission questions and before initiating AutoCommit, check the local helper SHA-256 against the reviewed manifest. Run the appropriate `diagnose` from the tool root with a 15-second timeout. This does not require an open commit dialog and must not click, type or submit. Use the actual agent host and desktop. Never infer a permission denial from the number of Studio processes.
+
+- Windows: `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Commit.ps1 -Mode diagnose -StudioProcessId PID`. Check Windows PowerShell 5.1, interactive session, elevation parity and UI Automation access to the matching window. If a policy prevents scripts, Add-Type or UI Automation, report the actual failure and use manual completion. For an elevation mismatch use both applications as the same standard user. Never bypass execution policy or request administrator access as a workaround.
+- macOS: `osascript automation/macos/Commit.applescript diagnose PID`. Distinguish an Automation denial for System Events from an Accessibility denial. Check the responsible host application only for the permission actually denied. No exposed window means access is unverified, not necessarily denied.
+
+Omit the PID argument or `-StudioProcessId PID` for discovery. Multiple candidates require an independently verified OS PID. Match the selected MCP Edit session, IDs and account to its window (for example, have the developer focus the verified place and confirm the foreground process). Never infer the mapping from a process name, window title, list order or MCP UUID alone. If ambiguous, stop native automation. Do not ask the user to close unrelated sessions by default. A readable window does not prove writable controls. Report diagnostics separately from READY.
+
 ## Native dialog fallback
 
-Only for a newly initiated explicitly approved commit with verified scope that MCP cannot submit. Match SHA-256 of the local helper with the reviewed manifest beside SKILL.md. Independently confirm one Studio process, PID, correct place and focused English modal. Never automate a previous or ambiguous operation. Keep Studio focused and run in the background with a 15-second process timeout. Pass arguments literally, never interpolate generated text into shell code.
+Only for a newly initiated explicitly approved commit with verified scope that MCP cannot submit. Match SHA-256 of the local helper with the reviewed manifest beside SKILL.md. Independently confirm the same verified Studio PID, correct place and focused English modal. Follow any stricter project rules, including single-instance requirements. Never automate a previous or ambiguous operation. Keep Studio focused and run in the background with a 15-second process timeout. Pass arguments literally, never interpolate generated text into shell code.
 
 | OS | Read-only check | Submit once, immediately after READY |
 |---|---|---|
-| macOS | `osascript automation/macos/Commit.applescript check` | `osascript automation/macos/Commit.applescript submit PID MESSAGE` |
-| Windows | `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Commit.ps1 -Mode check` | `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Commit.ps1 -Mode submit -StudioProcessId PID -DialogId TOKEN -Message MESSAGE` |
+| macOS | `osascript automation/macos/Commit.applescript check PID` | `osascript automation/macos/Commit.applescript submit PID MESSAGE` |
+| Windows | `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Commit.ps1 -Mode check -StudioProcessId PID` | `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Commit.ps1 -Mode submit -StudioProcessId PID -DialogId TOKEN -Message MESSAGE` |
 
 Require exit code 0, READY and a matching PID. TOKEN is the exact DialogId returned on Windows. Refuse unsupported controls, focus changes or existing text. On failure or timeout provide the message for manual completion. Do not retry. SUBMIT REQUESTED is not confirmation: verify through Studio.

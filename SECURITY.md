@@ -41,6 +41,12 @@ Compare the `Hash` value with the first string in the `.sha256` file. Uppercase 
 
 If the values differ, stop before extracting or running the installer. A matching checksum from the same download source detects accidental corruption. To verify the source itself, compare against an independently trusted checksum and review the package.
 
+## Updates and optional companion
+
+The plugin requests stable release metadata from `api.github.com` on startup at most once per day by default. Manual checks bypass the cache. **Download and install** sends the approved version, digest and workspace choice to the paired companion. The updater checks the official repository again, requires the same release and SHA-256, then applies the managed file list with local installer code. This trusts the repository and GitHub release metadata. For independent verification use the manual procedure above.
+
+The managed installer pairs the local plugin with the companion using a random device key. Keep the installed `.rbxmx`, backups and installation receipt private. Distribute the packaged `.rbxm` or ZIP instead. The companion listens on `127.0.0.1:48763` while running. Clicking **Copy prompt** sends the prompt (which may include place IDs) locally. The companion writes plain text to the clipboard and never reads it. Stop it with Ctrl+C before uninstalling.
+
 ## If a commit looks stuck
 
 Stop and inspect the Drafts panel and shared script source. **Do not submit again** until you know what happened. Follow the [commit verification procedure](skills/skill-roblox-devflow/references/workflow.md).
