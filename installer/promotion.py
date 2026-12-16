@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import xml.etree.ElementTree as ET
 
 if __package__:
     from . import release_notes
@@ -25,6 +26,44 @@ def backup_digest(path):
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             checksum.update(block)
     return checksum.hexdigest()
+
+
+def copy_digest(path):
+    """Structural screening only. A successful Studio reopen is separate evidence."""
+    digest_value = backup_digest(path)
+    if path.suffix.lower() == ".rbxlx":
+        with path.open("rb") as stream:
+            for line in stream:
+                if b"<!DOCTYPE" in line or b"<!ENTITY" in line:
+                    raise ValueError("Unexpected XML declarations")
+        try:
+            root = ET.parse(path).getroot()
+        except ET.ParseError as exc:
+            raise ValueError("Incomplete XML place") from exc
+        if root.tag != "roblox" or root.find("Item[@class='Workspace']") is None:
+            raise ValueError("Expected an XML place with Workspace")
+    else:
+        with path.open("rb") as stream:
+            header = stream.read(32)
+            if len(header) != 32 or not header.startswith(b"<roblox!\x89\xff\r\n\x1a\n\x00\x00"):
+                raise ValueError("Invalid binary place")
+            kinds = set()
+            while True:
+                chunk = stream.read(16)
+                if len(chunk) != 16:
+                    raise ValueError("Incomplete binary place")
+                compressed = int.from_bytes(chunk[4:8], "little")
+                unpacked = int.from_bytes(chunk[8:12], "little")
+                size = compressed or unpacked
+                if chunk[:4] == b"END\x00":
+                    if compressed or unpacked != 9 or stream.read(10) != b"</roblox>" or not {b"INST", b"PROP", b"PRNT"} <= kinds:
+                        raise ValueError("Invalid place trailer or missing chunks")
+                    break
+                if not unpacked and chunk[:4] in (b"INST", b"PROP", b"PRNT"):
+                    raise ValueError("Empty required place chunk")
+                kinds.add(chunk[:4])
+                stream.seek(size, 1)
+    return digest_value
 
 
 def reviewed_paths(data, rows, diff):
@@ -70,12 +109,113 @@ def reviewed_paths(data, rows, diff):
 
 
 def validate_path(path, existing):
+    if not isinstance(path, str) or re.search(r"[\\\x00-\x1f\x7f]", path):
+        raise ValueError("Invalid Studio path")
     parts = path.split("/")
     if (len(parts) < 2 or any(not part.strip() or part in (".", "..") for part in parts)
             or parts[0] == "game" or parts[:2] in (["ServerStorage", "SkillRobloxDevFlow"],
             ["ServerStorage", "DevFlow"], ["ServerStorage", "AI"])
             or any(path == old or path.startswith(old+"/") or old.startswith(path+"/") for old in existing)):
         raise ValueError("Invalid, overlapping or protected path: " + path)
+
+
+def check_inventory(scan, local=False):
+    h = scan["history"]
+    if (scan["localFile"] is not local or not isinstance(scan["studioId"], str) or not scan["studioId"]
+            or type(h["placeVersion"]) is not int or (h["placeVersion"] != 0 if local else h["placeVersion"] <= 0)
+            or any(type(h[k]) is not int or h[k] <= 0 for k in ("universe", "place", "developer"))
+            or any(h[k] != scan["snapshot"][k] for k in ("universe", "place", "environment", "version", "flags"))):
+        raise ValueError("Inconsistent inventory identity")
+    if (not scan["roots"] or not isinstance(scan["settings"], dict) or not scan["settings"]
+            or not isinstance(scan["objects"], dict)):
+        raise ValueError("Incomplete Studio inventory")
+    for key in ("roots", "scripts", "refs", "hints", "services"):
+        if scan[key] == []:  # Studio encodes empty dictionaries as arrays
+            scan[key] = {}
+        if not isinstance(scan[key], dict) or not scan[key].keys() <= scan["objects"].keys():
+            raise ValueError("Missing inventory paths: " + key)
+    for key in ("roots", "scripts"):
+        if not all(isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value) for value in scan[key].values()):
+            raise ValueError("Invalid object fingerprint")
+    seen = set()
+    for path in scan["roots"]:
+        validate_path(path, seen)
+        seen.add(path)
+    for path, kind in scan["objects"].items():
+        validate_path(path, ())
+        if (not isinstance(kind, str) or not kind.strip()
+                or path not in scan["roots"] and path.rpartition("/")[0] not in scan["objects"]
+                or (kind in ("ModuleScript", "LocalScript", "Script")) != (path in scan["scripts"])):
+            raise ValueError("Incomplete inventory: " + path)
+    for key in ("refs", "hints", "services"):
+        for caller, values in scan[key].items():
+            if (key != "refs" and caller not in scan["scripts"]
+                    or not isinstance(values, dict) or not values
+                    or any(not isinstance(name, str) or not name or flag is not True
+                           for name, flag in values.items())):
+                raise ValueError("Invalid inventory " + key + ": " + caller)
+
+
+def verify_copy(path, manifest, cloud, restored):
+    """Bind a separately reopened local file to its cloud export. Never authorize a write."""
+    check_inventory(cloud)
+    check_inventory(restored, True)
+    history = cloud["history"]
+    if (path.name != manifest["file"] or restored["file"] != path.name or cloud.get("file")
+            or cloud["studioId"] == restored["studioId"]
+            or path.stat().st_size != manifest["bytes"] or copy_digest(path) != manifest["sha256"]
+            or digest(history) != manifest["historyDigest"]
+            or any(history[k] != manifest[k] for k in ("universe","place","environment","version","developer","placeVersion"))
+            or dict(restored["history"], placeVersion=history["placeVersion"]) != history):
+        raise ValueError("Wrong backup, changed history or mismatched Studio sessions")
+    for key in ("snapshot", "settings", "objects", "scripts", "refs", "roots"):
+        if cloud[key] != restored[key]:
+            raise ValueError("Backup differs from cloud: " + key)
+    return dict(manifest, restore="compared", roots=len(cloud["roots"]), objects=len(cloud["objects"]),
+                inventoryDigest=digest([cloud[k] for k in ("snapshot","settings","objects","scripts","refs","roots")]))
+
+
+def dependencies(source, destination):
+    """Advisory baseline comparison. Never infer a deletion or approve a promotion."""
+    for scan in (source, destination):
+        check_inventory(scan)
+    a, b = source["history"], destination["history"]
+    if ((a["environment"], b["environment"]) != ("ALPHA", "BETA") or a["place"] == b["place"]
+            or a["developer"] != b["developer"] or source["studioId"] == destination["studioId"]):
+        raise ValueError("Use distinct ALPHA and BETA sessions with the same developer")
+    left, right = source["roots"], destination["roots"]
+    added = sorted(left.keys() - right.keys())
+    shared = source["objects"].keys() & destination["objects"].keys()
+    conflicts = {k: [destination["objects"][k], source["objects"][k]] for k in sorted(shared)
+                 if destination["objects"][k] != source["objects"][k]}
+    changed_scripts = sorted(k for k in source["scripts"].keys() & destination["scripts"].keys()
+                             if source["scripts"][k] != destination["scripts"][k])
+    changed_refs = sorted(k for k in shared if source["refs"].get(k) != destination["refs"].get(k))
+    changed = sorted(k for k in left.keys() & right.keys() if left[k] != right[k])
+    names = {}
+    for path in source["objects"]:
+        names.setdefault(path.split("/")[-1], []).append(path)
+    required, unresolved, ambiguous = {}, {}, {}
+    for caller, hints in source["hints"].items():
+        for name in hints:
+            candidates = names.get(name, [])
+            if not candidates:
+                unresolved.setdefault(caller, []).append(name)
+            elif len(candidates) > 1:
+                ambiguous.setdefault(caller, {})[name] = sorted(candidates)
+            elif candidates[0] not in destination["objects"]:
+                required.setdefault(caller, []).append(candidates[0])
+    references = {k: sorted(set(v) - destination["objects"].keys()) for k, v in source["refs"].items()}
+    settings = {k: [destination["settings"].get(k), value] for k, value in source["settings"].items()
+                if destination["settings"].get(k) != value}
+    return dict(previewOnly=True, add=added, reviewChanged=changed, preserve=sorted(right.keys()-left.keys()),
+                changedScripts=changed_scripts, classConflicts=conflicts, changedReferences=changed_refs,
+                destinationOnly=sorted(destination["objects"].keys()-source["objects"].keys()),
+                settings=settings, missingReferences={k:v for k,v in references.items() if v},
+                missingCandidates=required, unresolved=unresolved, ambiguous=ambiguous,
+                services=sorted({name for calls in source["services"].values() for name in calls}),
+                newInstances=len(source["objects"].keys()-destination["objects"].keys()),
+                newScripts=len(source["scripts"].keys()-destination["scripts"].keys()))
 
 
 def plan(data, semver, check_ids):

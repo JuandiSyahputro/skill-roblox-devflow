@@ -50,6 +50,10 @@ During cloud device setup, on permission questions and before initiating AutoCom
 
 Omit the PID argument or `-StudioProcessId PID` for discovery. Multiple candidates require an independently verified OS PID. Match the selected MCP Edit session, IDs and account to its window (for example, have the developer focus the verified place and confirm the foreground process). Never infer the mapping from a process name, window title, list order or MCP UUID alone. If ambiguous, stop native automation. Do not ask the user to close unrelated sessions by default. A readable window does not prove writable controls. Report diagnostics separately from READY.
 
+## Local copy permissions
+
+For [AutoBackup](workflow.md#autobackup-and-dependency-review), verify the macOS helper checksum and use the same PID and read-only permission checks above. Capture the exact current window title, including the active script tab if present. Only the requested export may activate Studio and use **Download a Copy**. If the folder, dialog language or permissions differ, inspect the existing dialog and use manual export. Windows uses manual export.
+
 ## Native dialog fallback
 
 Only for a newly initiated explicitly approved commit with verified scope that MCP cannot submit. Match SHA-256 of the local helper with the reviewed manifest beside SKILL.md. Independently confirm the same verified Studio PID, correct place and English modal. Follow any stricter project rules, including single-instance requirements. Never automate a previous or ambiguous operation. Run in the background with a 15-second process timeout. Pass arguments literally, never interpolate generated text into shell code.

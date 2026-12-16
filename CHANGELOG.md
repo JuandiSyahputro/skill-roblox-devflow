@@ -12,7 +12,13 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.10.0 — Intelligent Development Workflow (unreleased)
+## 2.11.0 — AutoBackup and dependency review (unreleased)
+
+- Request a local ALPHA or BETA copy on macOS or import a full place export on any platform.
+- Compare a separately reopened backup with the cloud inventory and keep SHA-256 receipts.
+- Flag missing objects, references, script lookups, service use and selected setting differences before promotion.
+
+## 2.10.0 — Intelligent Development Workflow
 
 - Collect scoped Studio source fingerprints and linked version evidence in one read-only scan.
 - Prepare a review from test results and a release summary. Check each approved phase against fresh evidence, and inspect interrupted operations without replaying them.
