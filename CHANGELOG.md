@@ -12,6 +12,15 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.1.0 — Drafts Mode verification and automated release notes
+
+- Generate categorized titles and descriptions from verified changes with English and Indonesian summaries.
+- Preview accumulated notes from linked versions, credit contributors and flag incomplete history. Omit proven reversions and deduplicate repeated summaries.
+
+- Inspect **Team Create** and **Enable Drafts Mode** visually via Studio MCP during onboarding, with a guided manual fallback.
+- Detect outdated workspace tools separately from the game version and refuse downgrades.
+- Distinguish the saved setting from the active collaboration session. Require fresh evidence before draft edits and AutoCommit.
+
 ## 2.0.0 — Skill Roblox DevFlow
 
 The repository and agent skill now use `skill-roblox-devflow`. The Studio plugin, default workspace folder and shared configuration use `SkillRobloxDevFlow`. The command `Load skill-roblox-devflow` selects the new skill.

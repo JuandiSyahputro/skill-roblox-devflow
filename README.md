@@ -103,7 +103,7 @@ Choose the row that matches what you see in Studio:
 | **New Baseplate** | Choose **Continue developing locally**. Save the place to a file, then send the wizard's prompt to your agent. Keep the workspace path it gives you. |
 | **Ready to put a local game on Roblox** | Choose **Create a cloud experience**. Follow Studio's publish steps yourself, then select **Check cloud IDs**. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
 | **Existing cloud place** | Check the experience and place IDs, then choose **Use this place**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
-| **Joining a team that already uses Skill Roblox DevFlow** | On **Device Setup**, send the displayed prompt to your agent. After the agent verifies your workspace, choose **I finished local setup**. |
+| **Joining a team that already uses Skill Roblox DevFlow** | On **Device Setup**, send the displayed prompt to your agent. Check Drafts Mode separately before editing scripts. |
 
 > [!TIP]
 > With the wizard focused, use **↑ / ↓** to move and **Enter** to choose. To copy instructions, choose **Select prompt**, press **⌘C** on Mac or **Ctrl+C** on Windows, then paste into your agent's chat.
@@ -118,6 +118,38 @@ Use **SINGLE** for one development place. If your team has separate places for d
 On new development profiles, assisted commits require approval and verified changes can be saved automatically with notes. **PRODUCTION** uses manual commits and saves. [Compare environment settings](docs/configuration.md).
 
 </details>
+
+## Check Drafts Mode
+
+During cloud onboarding, the agent compares the local workspace with the installed tools and uses Studio MCP to inspect **Team Create** and **Enable Drafts Mode** under **Experience Settings → Basic Info**. If the switches are inaccessible, use **Plugins → Skill Roblox DevFlow → Check Drafts Mode** for a manual check. You can also copy this prompt into your agent:
+
+```text
+Check Enable Drafts Mode for this Studio place. Tell me what you can verify,
+whether the session needs a restart, and whether I can use drafts. Don't change anything.
+```
+
+1. In Studio, open **File → Experience Settings** and look for **Enable Drafts Mode**.
+2. If your team wants drafts and the switch is off, an authorized developer can turn it on and save the setting. **Everyone must leave the session** before the new setting takes effect. Rejoin and check again.
+3. Choose **On in this session** only if drafts are active. Otherwise select **Off**, **Just enabled — restart pending**, or **Not sure / Back**. You can finish device setup without enabling drafts.
+
+The wizard doesn't change the switch or remember your answer. The agent checks again before draft edits and AutoCommit. Local files don't use Team Create drafts. [Roblox collaboration guide](https://create.roblox.com/docs/projects/collaboration#drafts-mode)
+
+## Preview release notes
+
+Open **Device Setup → Preview release notes** in a configured cloud place. Copy the prompt to your agent, or ask:
+
+```text
+Generate an English title and description for all recorded ALPHA changes.
+Show added, removed and fixed features, contributors and any missing history.
+```
+
+```text
+Buat judul dan deskripsi versi dari perubahan ALPHA sejak v0.3.0 dalam bahasa Indonesia.
+```
+
+DevFlow groups verified changes, removes repeated summaries and omits proven reversions. Older notes may have incomplete coverage. A preview doesn't save or move your game to BETA.
+
+For new verified changes, DevFlow stores both fields in the project. Studio's MCP save accepts a title only. The agent checks the matching **Window → Version History** entry and reports whether the description was added or still needs manual entry. [Release workflow](skills/skill-roblox-devflow/references/workflow.md#generate-release-notes)
 
 ## Example prompts
 

@@ -142,7 +142,8 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
             raise ValueError(f"Review the unmanaged legacy skill: {old_folder}")
         for relative, data in content.items():
             targets[folder / relative] = data
-            old_paths.add(old_folder / relative)
+            if relative != "installer/release_notes.py":  # Introduced in 2.1
+                old_paths.add(old_folder / relative)
     notices = []
     prior_plugin = state.get("plugins")
     if prior_plugin:

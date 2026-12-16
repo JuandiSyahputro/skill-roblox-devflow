@@ -150,16 +150,53 @@ local function close() widget.Enabled = false end
 local function key()
     return string.format("SkillRobloxDevFlowV2_%.0f_%.0f_%.0f",game.GameId,game.PlaceId,Studio:GetUserId())
 end
-local function device(root)
+local function device(root, status)
+    local sessionKey = key()
+    local function stillCurrent()
+        if RunService:IsEdit() and key() == sessionKey and root.Parent == Storage then return true end
+        page("TARGET CHANGED")
+        row("Reopen setup and verify the place and Studio account again.")
+        row("Close",close)
+        return false
+    end
     page("DEVICE SETUP")
     row(root:GetAttribute("Environment").."   /   v"..root:GetAttribute("CurrentVersion"))
-    agentPrompt(string.format("Load skill-roblox-devflow. Verify universe %.0f and place %.0f in Edit mode, then initialize this device using the existing configuration.",game.GameId,game.PlaceId))
+    row("Drafts Mode: "..(status or "Unverified"))
+    row("Check Drafts Mode",function()
+        if not stillCurrent() then return end
+        page("CHECK DRAFTS MODE")
+        row("Your agent can inspect both switches via Studio MCP. For a manual check, open File → Experience Settings → Basic Info.")
+        row("If just enabled, all collaborators must leave the session. Rejoin and check again before editing scripts.")
+        agentPrompt(string.format("Load skill-roblox-devflow. Check Enable Drafts Mode for universe %.0f, place %.0f in Studio. Report the visible setting and whether the session needs a restart. Do not change anything.",game.GameId,game.PlaceId))
+        row("What did you see in Studio?")
+        local function report(value)
+            if stillCurrent() then device(root,value) end
+        end
+        row("Not sure / Back",function() report(nil) end)
+        row("Off",function() report("Off (manual check)") end)
+        row("Just enabled — restart pending",function() report("Restart pending") end)
+        row("On in this session",function() report("On (manual check)") end)
+    end)
+    if status == "Restart pending" then
+        row("Rejoin a fresh session after everyone leaves. Check Drafts Mode again.")
+    elseif status ~= "On (manual check)" then
+        row("Script edits may be shared immediately. Verify Drafts Mode before using AutoCommit.")
+    end
+    agentPrompt(string.format("Load skill-roblox-devflow. Verify universe %.0f and place %.0f in Edit mode. Compare workspace and installed tool versions. Inspect Team Create and Enable Drafts Mode visually via MCP and report session readiness. Initialize this device using the existing configuration.",game.GameId,game.PlaceId))
     row("macOS: Python 3.9+, Accessibility and System Events.\nWindows: Python 3.9+ and Windows PowerShell 5.1.\nBoth: Studio MCP in Edit mode. Use manual commit if native controls are unavailable.")
-    row("I finished local setup",function()
-        plugin:SetSetting(key(),true)
+    row(if status == "On (manual check)" then "I finished local setup" else "Finish device setup only",function()
+        if not stillCurrent() then return end
+        plugin:SetSetting(sessionKey,true)
         close()
     end,true)
     row("Remind me next time",close)
+    row("Preview release notes",function()
+        if not stillCurrent() then return end
+        page("RELEASE NOTES")
+        row("Copy this prompt to your agent for a read-only preview.")
+        agentPrompt(string.format("Load skill-roblox-devflow. Generate a version title and description from all recorded %s changes for universe %.0f, place %.0f. Flag gaps. Preview only; do not save.",root:GetAttribute("Environment"),game.GameId,game.PlaceId))
+        row("Back",function() if stillCurrent() then device(root,status) end end)
+    end)
 end
 local function problem(message)
     page("REVIEW REQUIRED")
@@ -176,7 +213,7 @@ local function review(environment, legacy)
     row("Create ServerStorage.SkillRobloxDevFlow in this place. Setup does not save or publish. Commit approval is always required.")
     row(if environment == "PRODUCTION" then "Manual commits and saves only."
         elseif legacy then "Reuse existing automation flags, defaulting to manual."
-        else "Assisted commits and automatic saves with notes enabled.")
+        else "Automatic saves with notes enabled. Assisted commits require verified Drafts Mode and approval.")
     row("Confirm setup",function()
         if not RunService:IsEdit() or game.GameId ~= uid or game.PlaceId ~= pid then
             return problem("Studio target changed. Reopen setup.")
@@ -197,6 +234,7 @@ end
 local function newExperience(refresh)
     page("NEW EXPERIENCE")
     row("This place is local. You can start work without publishing.")
+    row("Drafts Mode: not applicable to local files.")
     row("Create a cloud experience",function()
         page("CREATE ON ROBLOX")
         row("Use File → Publish in Studio. Create a new game, choose its owner and keep access private. Skill Roblox DevFlow will not publish for you.")

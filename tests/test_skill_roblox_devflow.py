@@ -28,6 +28,29 @@ class SkillRobloxDevFlow(unittest.TestCase):
             tool.install(self.root)
         self.assertEqual(instructions.read_text(), "human changes")
 
+    def test_workspace_version_preflight(self):
+        tool.install(self.root)
+        manifest = self.root / ".agents/skills/skill-roblox-devflow/manifest.json"
+        receipt = self.root / ".skill-roblox-devflow/managed.json"
+        for version in ("2.0.0", "2.10.0"):
+            data = json.loads(manifest.read_bytes())
+            data["version"] = version
+            manifest.write_bytes(tool.encode(data))
+            hashes = json.loads(receipt.read_bytes())
+            hashes[manifest.relative_to(self.root).as_posix()] = tool.sha(manifest.read_bytes())
+            receipt.write_bytes(tool.encode(hashes))
+            before = manifest.read_bytes()
+            if version == "2.0.0":
+                with self.assertRaisesRegex(ValueError, "Outdated workspace v2.0.0"):
+                    tool.install(self.root, verify=True)
+                self.assertEqual(manifest.read_bytes(), before)
+                tool.install(self.root)
+                self.assertEqual(tool.install(self.root, verify=True), 0)
+            else:
+                with self.assertRaisesRegex(ValueError, "newer than installer"):
+                    tool.install(self.root)
+                self.assertEqual(manifest.read_bytes(), before)
+
     def test_no_cross_place_sync_or_regression(self):
         snap = dict(universe=101, place=202, schema=1, environment="SINGLE", version="1.0.0", memory={})
         key = tool.sync(self.root,101,202,snap,"empty")
@@ -96,6 +119,51 @@ class SkillRobloxDevFlow(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.upgrade_workspace(source, target, token)
 
+    def test_release_range_and_reversions(self):
+        added = dict(feature="Trial", summary="Added trial", before="absent", after="a"*64)
+        removed = dict(feature="Trial", summary="Removed trial", before="a"*64, after="absent")
+        fix = dict(feature="Queue", summary="Fixed queue", featureId="Antrean",
+                   summaryId="Memperbaiki antrean")
+        history = dict(environment="ALPHA", version="0.1.10", entries=[
+            dict(version="0.1.10", base="0.1.9", author="Two", changes=[removed, fix]),
+            dict(version="0.1.9", base="0.1.8", author="One", changes=[added, fix])])
+        result = tool.release_notes.aggregate(history, "0.1.8", "id", tool.semver)
+        self.assertEqual(result["versions"], ["0.1.9", "0.1.10"])
+        self.assertEqual(result["title"], "[ALPHA] v0.1.10 Antrean")
+        self.assertEqual(result["reverted"], ["Trial"])
+        self.assertFalse(result["needsTranslation"])
+        self.assertEqual(result["description"].count("Diperbaiki\n- Memperbaiki antrean"), 1)
+        self.assertIn("@One, @Two", result["description"])
+        partial = tool.release_notes.aggregate(history, "0.1.9", "en", tool.semver)
+        self.assertIn("Removed\n- Removed trial", partial["description"])
+        self.assertNotIn("@One", partial["description"])
+        history["entries"][0]["base"] = "0.1.7"
+        broken = tool.release_notes.aggregate(history, "0.1.8", "en", tool.semver)
+        self.assertFalse(broken["reverted"])
+        self.assertIn("Incomplete history", broken["description"])
+
+    def test_history_preview_cli(self):
+        import sys
+        history = dict(universe=101, place=202, environment="ALPHA", version="0.1.0",
+                       entries=[dict(version="0.1.0", summary="Added queue")])
+        args = [sys.executable, "-B", str(tool.ROOT / "installer/setup.py"), "notes",
+                "--universe", "101", "--place", "202", "--environment"]
+        payload = json.dumps(history).encode()
+        result = json.loads(subprocess.check_output(args + ["ALPHA"], input=payload))
+        self.assertEqual(result["legacyVersions"], ["0.1.0"])
+        self.assertIn("Added\n- Added queue", result["description"])
+        rejected = subprocess.run(args + ["BETA"], input=payload, capture_output=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertFalse(rejected.stdout)
+
+    def test_incomplete_evidence(self):
+        history = dict(environment="ALPHA", version="1.0.0", entries=[])
+        result = tool.release_notes.aggregate(history, "0.0.0", "en", tool.semver)
+        self.assertIn("Insufficient evidence", result["description"])
+        for invalid in [{"category":"Other"}, {"before":"absent"}, {"after":"bogus"}]:
+            with self.assertRaises(ValueError):
+                tool.release_notes.normalize([dict(summary="Added a feature", **invalid)])
+
     def test_input_validation(self):
         for uid in (0, -1, 2**53, True, "1"):
             with self.assertRaises(ValueError):
@@ -106,7 +174,10 @@ class SkillRobloxDevFlow(unittest.TestCase):
         request.update(verified=True, summary='test "]]\nerror("bad") --')
         code = tool.studio_command(101,202,request)
         literal = code.split("local request = http:JSONDecode(")[1].splitlines()[0][:-1]
-        self.assertEqual(json.loads(json.loads(literal)), request)
+        decoded = json.loads(json.loads(literal))
+        self.assertEqual(decoded["summary"], request["summary"])
+        self.assertEqual(json.loads(decoded["changeRecord"]), request["changes"])
+        self.assertIn("Added", decoded["description"])
 
     @unittest.skipUnless(shutil.which("luau"), "install Luau CLI for project tests")
     def test_tree_and_release_lifecycle(self):
@@ -129,8 +200,8 @@ class SkillRobloxDevFlow(unittest.TestCase):
         request = json.loads((tool.ROOT / "examples/release.json").read_bytes())
         request.update(verified=True,details='Bukti: "berhasil" \\n 🏁')
         paths = list((tool.ROOT / "studio-plugin/src").glob("*.luau"))
-        for name, data in (("record",request),("snapshot",None)):
+        for name, data in (("record",request),("snapshot",None),("history",None)):
             path = self.root.parent / (name+".luau")
-            path.write_text(tool.studio_command(101,202,data),encoding="utf-8")
+            path.write_text(tool.studio_command(101,202,data,history=name=="history"),encoding="utf-8")
             paths.append(path)
         subprocess.run(["luau-compile","--null",*paths],check=True)

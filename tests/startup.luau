@@ -17,6 +17,7 @@ local ids = {GameId=signal(), PlaceId=signal()}
 local game = {Name="Place1", GameId=0, PlaceId=0}
 function game:IsLoaded() return false end
 function game:IsEdit() return true end
+function game:GetUserId() return self.userId or 303 end
 function game:GetService() return self end
 function game:GetPropertyChangedSignal(key) return ids[key] end
 local widget, click = {Enabled=false}, signal()
@@ -24,10 +25,13 @@ local plugin = {Unloading=signal()}
 function plugin:CreateToolbar() return self end
 function plugin:CreateButton() return {Click=click} end
 function plugin:CreateDockWidgetPluginGuiAsync() return widget end
+function plugin:GetSetting() return false end
+function plugin:SetSetting() self.acknowledged = true end
 local function noop() end
 local script = {}
+local configured
 local function require()
-    return {isLocal=function(u,p) return u==0 and p==0 end, inspect=noop}
+    return {isLocal=function(u,p) return u==0 and p==0 end, inspect=function() return configured end}
 end
 local Enum = setmetatable({KeyCode={Up=1,Down=2,Return=3,KeypadEnter=4}}, {__index=function() return {} end})
 local stubs = {new=function(x,y) return {X=x,Y=y} end,zero={X=0,Y=0},fromScale=noop,fromHex=noop}
@@ -103,5 +107,45 @@ flush()
 assert(not widget.Enabled)
 click.fire()
 assert(widget.Enabled and #buttons()==4)
+configured = {Parent=game,GetAttribute=function(_,key) return if key=="Environment" then "ALPHA" else "0.0.0" end}
+game.GameId,game.PlaceId=101,202
+ids.PlaceId.fire()
+flush()
+local function choose(label)
+    for _,button in buttons() do
+        if button.Text == label then button.Activated.fire() return end
+    end
+    error("Missing action: "..label)
+end
+local function visible(text)
+    for _,item in objects do
+        if item.Parent and item.Text == text then return true end
+    end
+    return false
+end
+for _,case in {{"Off","Off (manual check)"},{"Just enabled — restart pending","Restart pending"},
+    {"On in this session","On (manual check)"},{"Not sure / Back","Unverified"}} do
+    choose("Check Drafts Mode")
+    choose(case[1])
+    assert(visible("Drafts Mode: "..case[2]))
+    assert(not plugin.acknowledged)
+end
+choose("Check Drafts Mode")
+choose("On in this session")
+assert(visible("I finished local setup"))
+choose("Preview release notes")
+local found = false
+for _,item in objects do
+    if item.Parent and item.kind=="TextBox" and item.Text:find("ALPHA changes for universe 101, place 202") then found=true end
+end
+assert(found and not plugin.acknowledged)
+choose("Back")
+assert(visible("I finished local setup"))
+click.fire()
+click.fire()
+assert(visible("Drafts Mode: Unverified"))
+game.userId=404
+choose("Finish device setup only")
+assert(not plugin.acknowledged and visible("Close"))
 plugin.Unloading.fire()
 assert(not ids.GameId.fire and not ids.PlaceId.fire and not click.fire)

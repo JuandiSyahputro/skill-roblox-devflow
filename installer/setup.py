@@ -11,10 +11,15 @@ import sys
 import tempfile
 import uuid
 
+if __package__:
+    from . import release_notes
+else:
+    import release_notes
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 
 def default_home():
@@ -83,6 +88,7 @@ def diagnose():
 
 def files():
     yield "installer/setup.py"
+    yield "installer/release_notes.py"
     yield "studio-plugin/src/Project.luau"
     yield "automation/macos/Commit.applescript"
     yield "automation/windows/Commit.ps1"
@@ -101,6 +107,12 @@ def install(root, verify=False):
     hashes = {} if previous is None else json.loads(previous)
     payload = {}
     dest = ".agents/skills/skill-roblox-devflow/"
+    manifest = read(root / dest / "manifest.json")
+    installed = None
+    if manifest is not None:
+        installed = json.loads(manifest)["version"]
+        if semver(installed) > semver(VERSION):
+            raise ValueError(f"Workspace v{installed} is newer than installer v{VERSION}; update the installer first")
     for name in files():
         local = name.removeprefix(SKILL)
         payload[dest + local] = (ROOT / (name if (ROOT / SKILL / "SKILL.md").is_file() else local)).read_bytes()
@@ -124,7 +136,10 @@ def install(root, verify=False):
     if previous != new:
         pending.append((index, new, previous))
     if verify and pending:
-        raise ValueError(f"{len(pending)} managed files need installation or repair")
+        status = ("Workspace manifest missing" if installed is None else
+                  f"Outdated workspace v{installed}" if installed != VERSION else
+                  f"Workspace v{installed} needs repair")
+        raise ValueError(f"{status}; installer v{VERSION}; {len(pending)} managed files need installation or repair")
     for path, content, old in pending:
         if old is not None:
             backup = root / ".skill-roblox-devflow/backups" / sha(old) / path.relative_to(root)
@@ -167,7 +182,7 @@ def sync(root, universe, place, data, base):
     return sha(new)
 
 
-def studio_command(universe, place, release=None):
+def studio_command(universe, place, release=None, history=False):
     """Generate reviewed Luau; data is encoded, never interpreted as code."""
     check_ids(universe, place)
     source = (ROOT / "studio-plugin/src/Project.luau").read_text(encoding="utf-8")
@@ -180,6 +195,8 @@ local storage = game:GetService("ServerStorage")
 local http = game:GetService("HttpService")
 local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Skill Roblox DevFlow setup first")
 """
+    if history:
+        return header + "return http:JSONEncode(Project.history(root, http))"
     if release is None:
         return header + "return http:JSONEncode(Project.snapshot(root))"
     if release["verified"] is not True or release["environment"] not in PROFILES:
@@ -197,6 +214,17 @@ local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Sk
     for k in ("summary", "details", "handover"):
         if not isinstance(release[k], str) or not release[k].strip():
             raise ValueError("Missing " + k)
+    changes = release_notes.normalize(release.get("changes", [{"summary": release["summary"]}]))
+    language = release.get("language", "en")
+    notes = release_notes.render(changes, language)
+    if notes["needsTranslation"] or notes["reverted"]:
+        raise ValueError("Resolve missing translations or reverted changes before recording")
+    record = json.dumps(changes, ensure_ascii=False, separators=(",", ":"))
+    if max(len(record.encode()), len(notes["description"].encode())) > 16000:
+        raise ValueError("Shorten the release notes before recording")
+    release = dict(release, changeRecord=record, noteTopic=notes["topic"],
+                   description=notes["description"], language=language)
+    release.pop("changes", None)
     # Double JSON encoding, UTF-8 kept literal. Escape control bytes as JSON first.
     literal = json.dumps(json.dumps(release, ensure_ascii=False), ensure_ascii=False)
     return header + f"""local request = http:JSONDecode({literal})
@@ -309,7 +337,10 @@ def upgrade_workspace(source, target, confirmation=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "history", "notes"])
+    parser.add_argument("--since", default="0.0.0", help="Exclusive version baseline for notes")
+    parser.add_argument("--language", choices=["en","id"], default="en", help="Aggregate notes language")
+    parser.add_argument("--environment", choices=PROFILES, help="Required profile for aggregate notes")
     parser.add_argument("--from-home", type=Path, help="Previous v1 storage root for migrate-v1")
     parser.add_argument("--local-id", help="Resume or migrate an existing local workspace")
     parser.add_argument("--confirm", help="Exact migration preview token after approval")
@@ -349,12 +380,18 @@ def main():
         return
     check_ids(args.universe, args.place)
     data = None
-    if args.command in ("sync", "record"):
+    if args.command in ("sync", "record", "notes"):
         data = json.loads(args.input.read_text(encoding="utf-8-sig") if args.input else sys.stdin.buffer.read())
-    if args.command in ("snapshot", "record"):
+    if args.command == "notes":
+        check_ids(data["universe"], data["place"])
+        if (data["universe"], data["place"], data["environment"]) != (args.universe, args.place, args.environment) or not args.environment:
+            raise ValueError("Verify history IDs and supply the matching --environment")
+        sys.stdout.buffer.write(encode(release_notes.aggregate(data, args.since, args.language, semver)))
+        return
+    if args.command in ("snapshot", "record", "history"):
         if args.command == "record" and not isinstance(data, dict):
             raise ValueError("Expected a release object")
-        sys.stdout.buffer.write(studio_command(args.universe, args.place, data).encode("utf-8"))
+        sys.stdout.buffer.write(studio_command(args.universe, args.place, data, args.command == "history").encode("utf-8"))
         return
     home = Path(os.path.abspath(args.home or default_home()))
     root = check_path(home / "projects" / str(args.universe) / "places" / str(args.place))
@@ -363,7 +400,7 @@ def main():
     if args.command == "check":
         install(root, True)
         current = read(root / ".skill-roblox-devflow/context.json")
-        print(root, "snapshot:", sha(current) if current else "empty")
+        print(root, "workspace:", VERSION, "snapshot:", sha(current) if current else "empty")
         return
     root.mkdir(parents=True, exist_ok=True)
     lock = root / ".skill-roblox-devflow.lock"

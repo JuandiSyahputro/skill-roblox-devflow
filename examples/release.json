@@ -6,6 +6,16 @@
   "base": "0.0.0",
   "kind": "minor",
   "summary": "Queue countdown",
+  "language": "en",
+  "changes": [
+    {
+      "feature": "Queue countdown",
+      "featureId": "Hitung mundur antrean",
+      "category": "Added",
+      "summary": "Added a countdown showing the remaining queue time.",
+      "summaryId": "Menambahkan hitung mundur sisa waktu antrean."
+    }
+  ],
   "details": "Example only: QueueController displays remaining time. Tested with two clients. Mobile layout untested.",
   "previousHandover": "",
   "handover": "Queue countdown implemented. Verify the narrow layout next.",

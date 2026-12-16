@@ -13,7 +13,10 @@ SkillRobloxDevFlow  [CurrentVersion = 0.0.0]
 │   ├── ProjectContext, Architecture, Handover
 │   └── DecisionLog, TaskTracker, KnownIssues
 ├── Changelog/User_<username>/vX.Y.Z
-├── Versions/vX.Y.Z/SourceEntry
+├── Versions/vX.Y.Z  [BaseVersion, Title]
+│   ├── SourceEntry
+│   ├── ChangeRecord
+│   └── ReleaseNotes
 └── LegacyProfile  (only after adoption)
 ```
 
@@ -25,6 +28,8 @@ The first three memory fields are StringValues. The remaining folders accept nam
 | PRODUCTION | Manual | Manual | Manual |
 
 An authorized maintainer may disable either optional automation flag in Explorer. Changing `RequireCommitConfirmation` or `AutoPublish` cannot authorize silent commits or publishing. Configure separate development and release places separately. Coordinate a single writer during releases. Local file locks are not distributed Studio locks.
+
+`ChangeRecord` holds structured JSON and `ReleaseNotes` holds the generated description for new v2.1 records. Both are StringValues. The optional additions preserve schema 1. Older linked entries supply summaries only; missing links between versions are flagged in [release previews](../skills/skill-roblox-devflow/references/workflow.md#generate-release-notes). These records do not prove that Roblox saved either field.
 
 ### Existing projects
 

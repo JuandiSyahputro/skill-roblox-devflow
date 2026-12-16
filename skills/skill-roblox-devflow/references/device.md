@@ -8,6 +8,14 @@ Use the reviewed release package or source checkout. Never synthesize personal p
 4. For macOS, permit the actual agent host under Accessibility and Automation → System Events. Windows requires Windows PowerShell 5.1 at Studio's privilege level, an unlocked desktop and team-approved execution policy. Test with `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Test-Commit.ps1`. It uses simulated controls. If either integration is unavailable use manual commit. Never bypass OS controls.
 5. Ask a fresh session in the workspace for environment, version, unresolved risks and handover. Check against Studio. Do not claim support for clients you haven't tested.
 
+During cloud setup run the [Drafts Mode check](workflow.md#verify-drafts-mode). Device installation and draft readiness are separate. If disabled or uncertain, report the blocker and use **Finish device setup only**. The wizard's manual answer is temporary.
+
+## Workspace preflight
+
+Run `python3 installer/setup.py check --universe U --place P` from the reviewed **user-level installation** or current release checkout, not the project's own copy. Use the verified storage location, including `--home` for custom roots. If only a workspace copy is available, report its version and that freshness is unknown. Do not use the game's `CurrentVersion` as the tool version.
+
+Report missing, outdated, newer or conflicting files. For a check only, stop at reporting. For authorized device setup or upgrade, use `install` from the same reviewed root with identical IDs and storage options, then repeat `check`. Never downgrade or overwrite local edits. Continue read-only Studio checks independently; don't run stale workspace automation. A tool upgrade does not change the game's version or require a save.
+
 ## Local onboarding
 
 For verified `0/0` places explain that no cloud registration is needed for local development. Ask only for choices not already made. Indonesian: **Buat experience di Roblox / Lanjut secara lokal / Buka experience yang sudah ada / Batal**.
