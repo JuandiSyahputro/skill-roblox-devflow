@@ -111,8 +111,9 @@ def aggregate(history, since, language, semver):
         if semver(version) > end or semver(version) <= semver(cursor):
             raise ValueError("Duplicate or out-of-range history entry")
         a, b, c = semver(cursor)
-        if entry.get("base") != cursor or semver(version) not in (
-                (a, b, c + 1), (a, b + 1, 0), (a + 1, 0, 0)):
+        consolidated = re.fullmatch(r"[a-f0-9]{64}", entry.get("sourceDigest", "")) and entry.get("approval")
+        if entry.get("base") != cursor or (not consolidated and semver(version) not in (
+                (a, b, c + 1), (a, b + 1, 0), (a + 1, 0, 0))):
             gaps.append(version)
         cursor = version
         records.append(version)
@@ -124,11 +125,14 @@ def aggregate(history, since, language, semver):
         else:
             changes.extend(normalize(entry["changes"]))
         author = entry.get("author")
+        for name in entry.get("contributors", []):
+            if re.fullmatch(r"[A-Za-z0-9_]{1,20}", name):
+                authors[name.casefold()] = "@" + name
         if author and re.fullmatch(r"[A-Za-z0-9_]{1,20}", author):
             authors[entry.get("userId") or author] = "@" + author
     if cursor != history["version"]:
         gaps.append(history["version"])
-    result = render(changes, language, authors.values(), collapse=not gaps and not legacy)
+    result = render(changes, language, list(dict.fromkeys(authors.values())), collapse=not gaps and not legacy)
     prefix = f'[{history["environment"]}] v{history["version"]} '
     topic = result.pop("topic").encode("ascii", "ignore").decode().strip() or "Update"
     result["title"] = (prefix + topic)[:48].rstrip()

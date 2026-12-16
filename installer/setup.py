@@ -12,14 +12,14 @@ import tempfile
 import uuid
 
 if __package__:
-    from . import release_notes
+    from . import promotion, release_notes
 else:
-    import release_notes
+    import promotion, release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.1.0"
+VERSION = "2.4.0"
 
 
 def default_home():
@@ -89,6 +89,7 @@ def diagnose():
 def files():
     yield "installer/setup.py"
     yield "installer/release_notes.py"
+    yield "installer/promotion.py"
     yield "studio-plugin/src/Project.luau"
     yield "automation/macos/Commit.applescript"
     yield "automation/windows/Commit.ps1"
@@ -182,11 +183,10 @@ def sync(root, universe, place, data, base):
     return sha(new)
 
 
-def studio_command(universe, place, release=None, history=False):
-    """Generate reviewed Luau; data is encoded, never interpreted as code."""
+def studio_header(universe, place):
     check_ids(universe, place)
     source = (ROOT / "studio-plugin/src/Project.luau").read_text(encoding="utf-8")
-    header = f"""assert(game:GetService("RunService"):IsEdit(), "Use Edit mode")
+    return f"""assert(game:GetService("RunService"):IsEdit(), "Use Edit mode")
 assert(game.GameId == {universe} and game.PlaceId == {place}, "Wrong Studio target")
 local Project = (function()
 {source}
@@ -195,11 +195,19 @@ local storage = game:GetService("ServerStorage")
 local http = game:GetService("HttpService")
 local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Skill Roblox DevFlow setup first")
 """
+
+
+def studio_command(universe, place, release=None, history=False):
+    """Generate reviewed Luau; data is encoded, never interpreted as code."""
+    header = studio_header(universe, place)
     if history:
-        return header + "return http:JSONEncode(Project.history(root, http))"
+        return header + """local result = Project.history(root, http)
+result.developer = game:GetService("StudioService"):GetUserId()
+result.placeVersion = game.PlaceVersion
+return http:JSONEncode(result)"""
     if release is None:
         return header + "return http:JSONEncode(Project.snapshot(root))"
-    if release["verified"] is not True or release["environment"] not in PROFILES:
+    if "promotion" in release or release["verified"] is not True or release["environment"] not in PROFILES:
         raise ValueError("Verify shared work before recording")
     if release["kind"] not in ("patch", "minor", "major"):
         raise ValueError("Invalid release type")
@@ -225,6 +233,10 @@ local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Sk
     release = dict(release, changeRecord=record, noteTopic=notes["topic"],
                    description=notes["description"], language=language)
     release.pop("changes", None)
+    return write_command(header, release)
+
+
+def write_command(header, release):
     # Double JSON encoding, UTF-8 kept literal. Escape control bytes as JSON first.
     literal = json.dumps(json.dumps(release, ensure_ascii=False), ensure_ascii=False)
     return header + f"""local request = http:JSONDecode({literal})
@@ -234,6 +246,10 @@ assert(id == request.developer, "Studio account changed")
 local username = game:GetService("Players"):GetNameFromUserIdAsync(id)
 assert(studio:GetUserId() == id and game:GetService("RunService"):IsEdit())
 assert(Project.inspect(storage, game.GameId, game.PlaceId) == root)
+if request.promotion then
+    assert(game.PlaceVersion == request.promotion.placeVersion, "Destination save changed")
+    request.promotion.contributors = http:JSONEncode(request.promotion.contributors)
+end
 return http:JSONEncode(Project.record(root, request, id, username, os.date("!%Y-%m-%dT%H:%M:%SZ")))"""
 
 
@@ -337,13 +353,14 @@ def upgrade_workspace(source, target, confirmation=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "history", "notes"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "snapshot", "sync", "record", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("--backup", type=Path, help="Verified destination .rbxl or .rbxlx backup")
     parser.add_argument("--since", default="0.0.0", help="Exclusive version baseline for notes")
     parser.add_argument("--language", choices=["en","id"], default="en", help="Aggregate notes language")
     parser.add_argument("--environment", choices=PROFILES, help="Required profile for aggregate notes")
     parser.add_argument("--from-home", type=Path, help="Previous v1 storage root for migrate-v1")
     parser.add_argument("--local-id", help="Resume or migrate an existing local workspace")
-    parser.add_argument("--confirm", help="Exact migration preview token after approval")
+    parser.add_argument("--confirm", help="Exact migration or promotion token after approval")
     parser.add_argument("--universe", type=int)
     parser.add_argument("--place", type=int)
     parser.add_argument("--home", type=Path, help="Skill Roblox DevFlow storage root")
@@ -362,8 +379,8 @@ def main():
         target = Path(os.path.abspath(args.home or default_home())) / relative
         print(upgrade_workspace(source, target, args.confirm))
         return
-    if args.confirm is not None and args.command != "migrate":
-        parser.error("--confirm is only valid for migrate")
+    if args.confirm is not None and args.command not in ("migrate", "promote"):
+        parser.error("--confirm is only valid for migration or promotion")
     if args.local_id is not None and args.command not in ("local", "migrate"):
         parser.error("Local workspaces cannot use cloud commands")
     if args.command in ("local", "migrate"):
@@ -380,8 +397,30 @@ def main():
         return
     check_ids(args.universe, args.place)
     data = None
-    if args.command in ("sync", "record", "notes"):
+    if args.command in ("sync", "record", "notes", "promote", "verify-promotion"):
         data = json.loads(args.input.read_text(encoding="utf-8-sig") if args.input else sys.stdin.buffer.read())
+    if args.command in ("promote", "verify-promotion"):
+        dst = data["destination"]
+        if (args.universe, args.place) != (dst["universe"], dst["place"]):
+            raise ValueError("Wrong promotion destination")
+        if args.backup:
+            checksum = promotion.backup_digest(check_path(args.backup))
+            if data.get("backupSha256", checksum) != checksum:
+                raise ValueError("Backup mismatch")
+            data["backupSha256"] = checksum
+        preview = promotion.plan(data, semver, check_ids)
+        if args.command == "verify-promotion":
+            sys.stdout.buffer.write(encode(promotion.verify(data, preview, check_ids)))
+        elif args.confirm is None:
+            preview.pop("changeRecord")
+            preview["backupSha256"] = data.get("backupSha256") if args.backup else None
+            sys.stdout.buffer.write(encode(preview))
+        else:
+            if not args.backup:
+                raise ValueError("Supply a verified destination backup")
+            request = promotion.request(data, preview, args.confirm, args.backup)
+            sys.stdout.buffer.write(write_command(studio_header(args.universe, args.place), request).encode())
+        return
     if args.command == "notes":
         check_ids(data["universe"], data["place"])
         if (data["universe"], data["place"], data["environment"]) != (args.universe, args.place, args.environment) or not args.environment:

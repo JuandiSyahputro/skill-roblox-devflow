@@ -30,7 +30,8 @@ class Bootstrap(unittest.TestCase):
         receipt = self.home / ".roblox-devflow/installation.json"
         receipt.parent.mkdir()
         files = {}
-        for path in [plugin, *(folder / key for key in install.payload() if key != "installer/release_notes.py")]:
+        for path in [plugin, *(folder / key for key in install.payload()
+                               if key not in ("installer/release_notes.py", "installer/promotion.py"))]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"previous")
             files[str(path)] = install.device.sha(b"previous")

@@ -108,6 +108,7 @@ assert(not widget.Enabled)
 click.fire()
 assert(widget.Enabled and #buttons()==4)
 configured = {Parent=game,GetAttribute=function(_,key) return if key=="Environment" then "ALPHA" else "0.0.0" end}
+configured.Versions = {GetChildren=function() return {} end}
 game.GameId,game.PlaceId=101,202
 ids.PlaceId.fire()
 flush()
@@ -133,6 +134,14 @@ end
 choose("Check Drafts Mode")
 choose("On in this session")
 assert(visible("I finished local setup"))
+choose("Release Manager")
+assert(visible("No recorded releases yet."))
+choose("Compare ALPHA → BETA")
+assert(visible("ALPHA v0.0.0 → BETA"))
+choose("Back")
+choose("Rollback guidance")
+choose("Back")
+choose("Back to device setup")
 choose("Preview release notes")
 local found = false
 for _,item in objects do

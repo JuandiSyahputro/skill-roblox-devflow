@@ -88,6 +88,24 @@ prod.Configuration:SetAttribute("AutoSaveWithNotes",true)
 req.place,req.environment,req.base,req.previousHandover = 204,"PRODUCTION","0.0.0",""
 assert(not Project.record(prod,req,303,"Example","UTC").autoSave)
 
+local beta = Project.create(Instance.new("Folder"),101,205,"BETA",false)
+local hash = string.rep("a",64)
+local promotion = {version="0.4.2",sourceDigest=hash,source={101,202},approval=hash,backup=hash,
+    contributors='["Example"]',flags=table.clone(beta.Configuration:GetAttributes()),prior=""}
+local move = {promotion=promotion,universe=101,place=205,environment="BETA",verified=true,
+    previousHandover="",handover="",base="0.0.0",summary="[BETA] v0.4.2 Queue",details="Queue",
+    description="Added queue",changeRecord=req.changeRecord}
+beta.Configuration:SetAttribute("AutoSaveWithNotes",false)
+assert(not pcall(Project.record,beta,move,303,"Example","UTC"))
+assert(#beta.Versions:GetChildren()==0)
+beta.Configuration:SetAttribute("AutoSaveWithNotes",true)
+move.handover="Promotion verified"
+local promoted = Project.record(beta,move,303,"Example","UTC")
+assert(promoted.title==move.summary and promoted.version=="0.4.2" and promoted.description==move.description)
+assert(beta.Versions["v0.4.2"]:GetAttribute("SourceDigest")==hash)
+assert(not pcall(Project.record,beta,move,303,"Example","UTC"))
+assert(beta:GetAttribute("PlaceId")==205 and beta:GetAttribute("Environment")=="BETA")
+
 local old = Instance.new("Folder")
 local function folder(parent,name)
     local child = Instance.new("Folder")

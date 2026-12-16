@@ -150,6 +150,57 @@ local function close() widget.Enabled = false end
 local function key()
     return string.format("SkillRobloxDevFlowV2_%.0f_%.0f_%.0f",game.GameId,game.PlaceId,Studio:GetUserId())
 end
+local function releaseManager(root, stillCurrent, back)
+    if not stillCurrent() then return end
+    local environment = root:GetAttribute("Environment")
+    local version = root:GetAttribute("CurrentVersion")
+    local target = ({ALPHA="BETA", BETA="PRODUCTION"})[environment]
+    local function refresh() releaseManager(root,stillCurrent,back) end
+    page("RELEASE MANAGER")
+    row(environment.."   /   v"..version)
+    row("Back to device setup",back)
+    if target then
+        row("Compare "..environment.." → "..target,function()
+            if not stillCurrent() then return end
+            page("PROMOTION PREVIEW")
+            row(environment.." v"..version.." → "..target)
+            row("Select the destination with your agent. Review the diff and notes before approving any transfer.")
+            if target=="PRODUCTION" then row("Production commits and saves are manual.") end
+            agentPrompt(string.format("Load skill-roblox-devflow. Preview %s to %s promotion from universe %.0f, place %.0f, v%s. Verify both Edit sessions and compare checkpoints, pending changes and contributors. Show the title, description and backup plan. Do not write, save or publish.",environment,target,game.GameId,game.PlaceId,version))
+            row("Back",refresh)
+        end,true)
+    end
+    row("Rollback guidance",function()
+        page("ROLLBACK REVIEW")
+        row("Pause edits. Verify the destination IDs and backup checksum. In Window → Version History, open a local copy of the last good save and compare it with the current place.")
+        row("Review outstanding drafts and newer team changes. Get separate approval before restoring. Recheck DevFlow history and workspace snapshots after restoration.")
+        row("Back",refresh)
+    end)
+    local versions = root.Versions:GetChildren()
+    table.sort(versions,function(a,b)
+        local function keyFor(name)
+            return (name:gsub("%d+",function(n) return string.rep("0",math.max(0,8-#n))..n end))
+        end
+        return keyFor(a.Name)>keyFor(b.Name)
+    end)
+    if #versions==0 then row("No recorded releases yet.") end
+    for _,entry in versions do
+        if entry:IsA("StringValue") then
+            row(entry:GetAttribute("Title") or entry.Name,function()
+                if not stillCurrent() or entry.Parent~=root.Versions then return end
+                page("RELEASE DETAILS")
+                row(entry:GetAttribute("Title") or entry.Name)
+                local notes = entry:FindFirstChild("ReleaseNotes")
+                row(if notes and notes:IsA("StringValue") then notes.Value else entry.Value)
+                if entry:GetAttribute("SourceDigest") then
+                    row(string.format("Source: %.0f / %.0f\nVerify the save in Version History.",entry:GetAttribute("SourceUniverseId"),entry:GetAttribute("SourcePlaceId")))
+                end
+                row("Back",refresh)
+            end)
+        end
+    end
+end
+
 local function device(root, status)
     local sessionKey = key()
     local function stillCurrent()
@@ -189,6 +240,9 @@ local function device(root, status)
         plugin:SetSetting(sessionKey,true)
         close()
     end,true)
+    row("Release Manager",function()
+        releaseManager(root,stillCurrent,function() if stillCurrent() then device(root,status) end end)
+    end)
     row("Remind me next time",close)
     row("Preview release notes",function()
         if not stillCurrent() then return end

@@ -164,6 +164,91 @@ class SkillRobloxDevFlow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tool.release_notes.normalize([dict(summary="Added a feature", **invalid)])
 
+    def promotion_fixture(self):
+        src = dict(universe=101, place=202, developer=303, environment="ALPHA", placeVersion=9,
+                   version="0.1.1", entries=[
+                       dict(base="0.1.0", version="0.1.1", author="Two", userId=2,
+                            changes=[dict(summary="Fixed queue reset", feature="Queue")]),
+                       dict(base="0.0.0", version="0.1.0", author="One", userId=1,
+                            changes=[dict(summary="Added queue", feature="Queue")])])
+        dst = dict(universe=102, place=204, developer=303, environment="BETA", version="0.0.0",
+                   entries=[], flags={"AutoSaveWithNotes":True}, placeVersion=5, handover="")
+        return dict(source=src, destination=dst, scope="QueueController only",
+                    objects=[dict(path="ServerScriptService/QueueController",source="a"*64,destination="absent")])
+
+    def test_promotion_cli(self):
+        import sys
+        data = self.promotion_fixture()
+        backup = self.root.parent / "test.rbxlx"
+        backup.write_bytes(b'<roblox version="4"><Item class="Workspace"/></roblox>')
+        args = [sys.executable, "-B", str(tool.ROOT / "installer/setup.py"), "promote",
+                "--universe","102","--place","204","--backup",str(backup)]
+        preview = json.loads(subprocess.check_output(args, input=tool.encode(data)))
+        self.assertEqual(preview["title"], "[BETA] v0.1.1 Queue")
+        self.assertEqual(preview["contributors"], ["One","Two"])
+        self.assertIn("Fixed queue reset", preview["description"])
+        args.extend(["--confirm",preview["confirmation"]])
+        self.assertNotEqual(subprocess.run(args, input=tool.encode(data), capture_output=True).returncode, 0)
+        data["evidence"] = dict(sourceClean=True,destinationClean=True,backupVerified=True,transferVerified=True)
+        data["evidence"]["after"] = {"ServerScriptService/QueueController":"b"*64}
+        self.assertNotEqual(subprocess.run(args, input=tool.encode(data), capture_output=True).returncode, 0)
+        data["evidence"]["after"]["ServerScriptService/QueueController"]="a"*64
+        command = subprocess.check_output(args, input=tool.encode(data)).decode()
+        self.assertIn("game.PlaceId == 204", command)
+        self.assertIn("game.PlaceVersion == request.promotion.placeVersion", command)
+        literal = command.split("local request = http:JSONDecode(")[1].splitlines()[0][:-1]
+        request = json.loads(json.loads(literal))
+        self.assertEqual(request["promotion"]["backup"], tool.sha(backup.read_bytes()))
+        self.assertEqual(request["description"], preview["description"])
+        backup.write_bytes(backup.read_bytes()+b"\n")
+        self.assertNotEqual(subprocess.run(args, input=tool.encode(data), capture_output=True).returncode, 0)
+
+    def test_protected_transfer_scope(self):
+        for path in ("ServerStorage", "ServerStorage/SkillRobloxDevFlow/Memory",
+                     "ServerStorage/AI", "ServerStorage/../Rules"):
+            data = self.promotion_fixture()
+            data["objects"][0]["path"] = path
+            with self.assertRaisesRegex(ValueError, "protected"):
+                tool.promotion.plan(data, tool.semver, tool.check_ids)
+
+    def test_promotion_checkpoint_and_readback(self):
+        data = self.promotion_fixture()
+        plan = lambda: tool.promotion.plan(data,tool.semver,tool.check_ids)
+        result = plan()
+        entry = dict(version=result["version"], base="0.0.0", author="Promoter", userId=303,
+                     title=result["title"],description=result["description"],
+                     changes=json.loads(result["changeRecord"]), contributors=result["contributors"],
+                     approval=result["confirmation"],sourceDigest=result["sourceDigest"])
+        live = dict(data["destination"],version=result["version"],entries=[entry],placeVersion=6)
+        notes = dict(placeVersion=6,title=result["title"],description=result["description"])
+        data["evidence"] = dict(live=live,versionHistory=notes)
+        self.assertTrue(tool.promotion.verify(data,result,tool.check_ids)["verified"])
+        notes["description"] = "Different"
+        with self.assertRaises(ValueError):
+            tool.promotion.verify(data,result,tool.check_ids)
+        data["destination"]=live
+        with self.assertRaisesRegex(ValueError,"Duplicate"):
+            plan()
+        data["source"]["version"]="0.1.2"
+        data["source"]["entries"].append(dict(base="0.1.1",version="0.1.2",userId=2,
+                                              author="Two",changes=[dict(summary="Fixed lag")]))
+        with self.assertRaisesRegex(ValueError,"prior promotion"):
+            plan()
+        saved = dict(placeVersion=6,title=result["title"],description=result["description"])
+        data["previousSaves"] = {"destination":saved}
+        self.assertEqual(plan()["versions"],["0.1.2"])
+        data["source"]["entries"][0]["changes"][0]["summary"]="Rewritten"
+        with self.assertRaisesRegex(ValueError,"checkpoint"):
+            plan()
+        data["source"]=live
+        data["previousSaves"] = {"source":saved}
+        data["destination"]=dict(live,environment="PRODUCTION",place=205,entries=[],version="0.0.0")
+        self.assertTrue(plan()["manualSave"])
+        self.assertEqual(plan()["contributors"],["One","Two"])
+        data["source"]=self.promotion_fixture()["source"]
+        with self.assertRaisesRegex(ValueError,"distinct places"):
+            plan()
+
     def test_input_validation(self):
         for uid in (0, -1, 2**53, True, "1"):
             with self.assertRaises(ValueError):

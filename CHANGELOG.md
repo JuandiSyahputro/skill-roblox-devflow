@@ -12,6 +12,15 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.4.0 — Environment Promotion and Release Manager
+
+This release combines the planned v2.3.0 promotion workflow and v2.4.0 Studio interface. Users can upgrade directly from v2.1.0.
+
+- Compare ALPHA → BETA and BETA → PRODUCTION using recorded changes and reviewed object fingerprints.
+- Bind confirmation to both histories, intended scope and destination backup. Preserve the source semantic version, contributor credits and destination configuration.
+- Check saved title and description against Version History readback. Block duplicate promotions, downgrades and diverging checkpoints.
+- Browse local release records, copy comparison prompts and review rollback steps in the Studio wizard.
+
 ## 2.1.0 — Drafts Mode verification and automated release notes
 
 - Generate categorized titles and descriptions from verified changes with English and Indonesian summaries.

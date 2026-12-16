@@ -15,6 +15,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="INSTALL.md">Installation guide</a> ·
   <a href="#your-first-project">Your first project</a> ·
+  <a href="#promote-between-environments">Release Manager</a> ·
   <a href="#example-prompts">Example prompts</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="CHANGELOG.md">What's new</a>
@@ -150,6 +151,24 @@ Buat judul dan deskripsi versi dari perubahan ALPHA sejak v0.3.0 dalam bahasa In
 DevFlow groups verified changes, removes repeated summaries and omits proven reversions. Older notes may have incomplete coverage. A preview doesn't save or move your game to BETA.
 
 For new verified changes, DevFlow stores both fields in the project. Studio's MCP save accepts a title only. The agent checks the matching **Window → Version History** entry and reports whether the description was added or still needs manual entry. [Release workflow](skills/skill-roblox-devflow/references/workflow.md#generate-release-notes)
+
+## Promote between environments
+
+Starting in **v2.4.0**, Environment Promotion and Release Manager ship together.
+
+Open **Device Setup → Release Manager** to review recorded releases, inspect rollback guidance, or copy a comparison prompt. Open both configured places in separate Studio sessions and ask:
+
+```text
+Preview ALPHA to BETA. Show the exact changes, contributors and version notes.
+```
+
+```text
+Bandingkan BETA dengan PRODUCTION. Tampilkan perubahan dan rencana pencadangan.
+```
+
+Promotion keeps the source semantic version and creates one consolidated destination record. Start with an empty destination history or an earlier matching promotion checkpoint. The agent checks a full destination backup and asks before transferring the reviewed objects. **Keep the two places separate**: Save As can replace the destination's DevFlow data. Production commits and saves are manual.
+
+The agent coordinates Studio edits and checks the destination's Version History. The CLI alone does not copy a game or publish it. [Detailed workflow](skills/skill-roblox-devflow/references/workflow.md#environment-promotion)
 
 ## Example prompts
 

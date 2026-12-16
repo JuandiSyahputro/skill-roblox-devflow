@@ -152,13 +152,21 @@ function Project.history(root, http)
         if record then
             assert(record:IsA("StringValue") and item.base, "Invalid change record")
             item.changes = http:JSONDecode(record.Value)
+            item.sourceDigest = version:GetAttribute("SourceDigest")
+            if item.sourceDigest then
+                item.approval = version:GetAttribute("Approval")
+                item.contributors = http:JSONDecode(version:GetAttribute("Contributors"))
+                item.title = version:GetAttribute("Title")
+                item.description = unique(version,"ReleaseNotes").Value
+            end
         else
             item.summary = version.Value:match("^[^\n]*\n[^\n]*\n([^\n]+)")
         end
         table.insert(entries,item)
     end
     return {universe=root:GetAttribute("UniverseId"), place=root:GetAttribute("PlaceId"),
-        environment=root:GetAttribute("Environment"), version=root:GetAttribute("CurrentVersion"), entries=entries}
+        environment=root:GetAttribute("Environment"), version=root:GetAttribute("CurrentVersion"), entries=entries,
+        flags=root.Configuration:GetAttributes(), handover=root.Memory.Handover.Value}
 end
 
 function Project.snapshot(root)
@@ -185,13 +193,40 @@ function Project.snapshot(root)
     return result
 end
 
+local function promotionVersion(root, request)
+    local p = request.promotion
+    assert(request.environment == "BETA" or request.environment == "PRODUCTION", "Invalid destination")
+    assert(p.source[2] ~= request.place and p.source[1] > 0 and p.source[2] > 0, "Invalid source")
+    for _,hash in {p.approval,p.backup,p.sourceDigest} do
+        assert(#hash == 64 and hash:match("^[a-f0-9]+$"), "Missing promotion evidence")
+    end
+    for _,key in {"AutoCommitScripts","AutoPublish","AutoSaveWithNotes","RequireCommitConfirmation"} do
+        assert(root.Configuration:GetAttribute(key) == p.flags[key], "Policy changed")
+    end
+    local prior = unique(root.Versions,"v"..request.base)
+    if request.base == "0.0.0" then
+        assert(#root.Versions:GetChildren()==0 and p.prior=="", "Unexpected prior history")
+    else
+        assert(prior and prior:GetAttribute("SourceDigest")==p.prior and #p.prior==64, "Checkpoint changed")
+    end
+    Project.bump(p.version,"patch")
+    local function parts(v)
+        local a,b,c = v:match("^(%d+)%.(%d+)%.(%d+)$")
+        return tonumber(a),tonumber(b),tonumber(c)
+    end
+    local a,b,c = parts(request.base)
+    local x,y,z = parts(p.version)
+    assert(x>a or (x==a and (y>b or (y==b and z>c))), "Duplicate or downgrade")
+    return p.version
+end
+
 -- Called only after agent verification. No asynchronous calls inside the write section.
 function Project.record(root, request, userId, username, utc)
     assert(userId > 0 and username:match("^[%w_]+$") and #username <= 20, "Verify developer identity")
     assert(matches(root, request.universe, request.place) and root:GetAttribute("Environment") == request.environment, "Target changed")
     assert(request.verified == true and request.base == root:GetAttribute("CurrentVersion"), "Unverified or stale release")
     assert(request.previousHandover == root.Memory.Handover.Value, "Handover changed")
-    local nextVersion = Project.bump(request.base,request.kind)
+    local nextVersion = if request.promotion then promotionVersion(root,request) else Project.bump(request.base,request.kind)
     local tag = "v"..nextVersion
     assert(not unique(root.Versions,tag), "Version already exists")
     for _,key in {"summary","details","handover"} do
@@ -203,7 +238,8 @@ function Project.record(root, request, userId, username, utc)
     local room = 48 - #prefix - #suffix
     assert(room > 0, "Version title too long")
     local short = (request.noteTopic or request.summary):gsub("[^ -~]", ""):gsub("%s+", " "):match("^%s*(.-)%s*$")
-    local title = prefix .. (if short == "" then "Update" else short):sub(1,room) .. suffix
+    local title = if request.promotion then request.summary else prefix .. (if short == "" then "Update" else short):sub(1,room) .. suffix
+    assert(#title <= 48 and title:sub(1,#prefix)==prefix,"Invalid version title")
     local folderName = "User_"..username
     local author
     for _,item in root.Changelog:GetChildren() do
@@ -226,7 +262,17 @@ function Project.record(root, request, userId, username, utc)
             and type(description)=="string" and #description<=16000, "Invalid release notes")
         version:SetAttribute("BaseVersion",request.base)
         text(version,"ChangeRecord",request.changeRecord)
-        description ..= (if request.language == "id" then "\n\nKontributor\n@" else "\n\nContributors\n@") .. username
+        if request.promotion then
+            local p = request.promotion
+            version:SetAttribute("SourceDigest",p.sourceDigest)
+            version:SetAttribute("SourceUniverseId",p.source[1])
+            version:SetAttribute("SourcePlaceId",p.source[2])
+            version:SetAttribute("Approval",p.approval)
+            version:SetAttribute("BackupSha256",p.backup)
+            version:SetAttribute("Contributors",p.contributors)
+        else
+            description ..= (if request.language == "id" then "\n\nKontributor\n@" else "\n\nContributors\n@") .. username
+        end
         text(version,"ReleaseNotes",description)
         version:SetAttribute("Title",title)
     end

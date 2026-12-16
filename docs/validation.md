@@ -1,5 +1,7 @@
 # Validation and troubleshooting
 
+For promotion testing use separate disposable ALPHA, BETA and PRODUCTION places. Exercise **Release Manager** with keyboard navigation. Compare a two-change release, cancel first, then verify a separate full backup and approve a scoped transfer. Confirm one destination checkpoint, unchanged destination IDs, flags and prior history, and a matching numeric save with exact title and description. Reject an altered backup, changed source, pending drafts, duplicate transfer and missing readback. Try a second release to check the exclusive baseline. Confirm production requires manual commits and saves. Do not publish.
+
 In a configured cloud test place open **Check Drafts Mode**. Verify the ID pair in the prompt, exercise all four choices and reopen the wizard. It should reset to **Unverified** without changing Studio settings. With a second collaborator still connected after enabling drafts, verify the agent reports restart pending. After everyone exits and rejoins, confirm the switch and session state again. An empty Drafts panel alone must not pass the check.
 
 Run `python3 -m unittest discover -s tests -v`. Tests use temporary directories, a Luau tree double and generated commands. Luau checks are skipped if the binaries are absent. These tests do not install a plugin or submit a real commit.

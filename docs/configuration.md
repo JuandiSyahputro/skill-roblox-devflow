@@ -31,6 +31,10 @@ An authorized maintainer may disable either optional automation flag in Explorer
 
 `ChangeRecord` holds structured JSON and `ReleaseNotes` holds the generated description for new v2.1 records. Both are StringValues. The optional additions preserve schema 1. Older linked entries supply summaries only; missing links between versions are flagged in [release previews](../skills/skill-roblox-devflow/references/workflow.md#generate-release-notes). These records do not prove that Roblox saved either field.
 
+### Promotion checkpoints
+
+A promoted version is a single destination entry, not a copy of the source configuration. It adds `SourceUniverseId`, `SourcePlaceId`, `SourceDigest`, `Approval`, `BackupSha256` and `Contributors` attributes. The digest covers the ordered source history through the promoted version. The approval token binds the reviewed plan; it is not user consent. Keep the full destination backup and verification receipt private. Reconcile any independent destination releases before the next promotion. See [Environment promotion](../skills/skill-roblox-devflow/references/workflow.md#environment-promotion).
+
 ### Existing projects
 
 For a compatible `ServerStorage.AI.Environments` tree, Skill Roblox DevFlow requires one matching profile with a canonical `CurrentVersion` and supported environment name. The confirmation page offers adoption. It copies the version, permitted automation flags, project context and architecture if present. It links the original profile, preserving all old records in place. Custom rules, historical entries and unrelated automation are **not** rewritten. Review existing rules and disable the previous release writer before using Skill Roblox DevFlow. Other layouts or ambiguous matches require manual reconciliation. Back up before migration; setup is an undoable Studio edit.
