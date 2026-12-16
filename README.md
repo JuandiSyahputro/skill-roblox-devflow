@@ -193,6 +193,8 @@ Promotion keeps the source semantic version and creates one consolidated destina
 
 The agent coordinates Studio edits and checks the destination's Version History. The CLI alone does not copy a game or publish it. [Detailed workflow](skills/skill-roblox-devflow/references/workflow.md#environment-promotion)
 
+**v2.11 AutoBackup:** Ask for “Compare ALPHA and BETA and back up both places.” The agent can request a local `.rbxl` copy on macOS (English Studio, Documents selected), or check a manually exported `.rbxl` or `.rbxlx` on any platform. Backups live in `Documents/DevFlowBackups` and contain private game content. The agent reopens the files separately, compares their inventories and flags dependencies for review. [Coverage and commands](skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review)
+
 ## Example prompts
 
 Start with a question that won't change your game:

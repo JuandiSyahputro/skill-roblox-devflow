@@ -64,10 +64,64 @@ function inspect(app, message) {
     return [dlg, fields[0], buttons[0]]
 }
 
+// Only Studio's local-copy command. Never use Save, Save As, or Publish menu items.
+function children(el) {
+    const list = read(el, "AXChildren", true), result = []
+    if (list) for (let i = 0; i < $.CFArrayGetCount(list); i++)
+        result.push($.CFArrayGetValueAtIndex(list, i))
+    return result
+}
+
+function uniqueControl(list, key, text) {
+    const found = list.filter(el => matches(read(el, key, true), text))
+    requireValue(found.length === 1, "Missing or ambiguous " + text)
+    return found[0]
+}
+
+function copyMenu(app, title) {
+    const win = read(app, "AXFocusedWindow")
+    requireValue(matches(read(win, "AXTitle"), title) && !enabled(win, "AXModal"), "Wrong place window")
+    const file = uniqueControl(children(read(app, "AXMenuBar")), "AXTitle", "File")
+    const menu = uniqueControl(children(file), "AXRole", "AXMenu")
+    const item = uniqueControl(children(menu), "AXTitle", "Download a Copy")
+    requireValue(enabled(item, "AXEnabled"), "Local copy unavailable")
+    return [win, item]
+}
+
+function downloadCopy(app, original, title, filename, focused, tick) {
+    const current = copyMenu(app, title)
+    requireValue(original.every((el, i) => $.CFEqual(el, current[i])) && focused(), "Export target changed")
+    requireValue($.AXUIElementPerformAction(current[1], $("AXPress")) === 0, "Inspect Studio; do not retry")
+    for (let i = 0; i < 60 && $.CFEqual(original[0], read(app, "AXFocusedWindow")); i++) tick(0.05)
+    function panel(value) {
+        const dlg = read(app, "AXFocusedWindow")
+        requireValue(enabled(dlg, "AXModal") && matches(read(dlg, "AXTitle"), "Download a Copy"),
+            "Expected Download a Copy panel")
+        const controls = children(uniqueControl(children(dlg), "AXRole", "AXSplitGroup"))
+        const field = uniqueControl(controls, "AXIdentifier", "saveAsNameTextField")
+        const button = uniqueControl(controls, "AXIdentifier", "OKButton")
+        const folder = uniqueControl(controls, "AXIdentifier", "where popup")
+        requireValue(matches(read(folder, "AXValue"), "Documents") && matches(read(button, "AXTitle"), "Save") &&
+            enabled(field, "AXEnabled") && matches(read(field, "AXValue"), value) && focused(),
+            "Check folder, name and focus; finish the local copy manually")
+        return [dlg, field, button]
+    }
+    const first = panel("")
+    requireValue($.AXUIElementSetAttributeValue(first[1], $("AXValue"), $(filename)) === 0, "Cannot set name")
+    tick(0.25)
+    const last = panel(filename)
+    requireValue(first.every((el, i) => $.CFEqual(el, last[i])) && enabled(last[2], "AXEnabled") &&
+        $.CFEqual(last[0], read(app, "AXFocusedWindow")) && focused(), "Export controls changed")
+    requireValue($.AXUIElementPerformAction(last[2], $("AXPress")) === 0, "Export uncertain; do not retry")
+    return "COPY REQUESTED: " + filename
+}
+
 function run(args) {
     const mode = args[0], pid = Number(args[1]), message = args[2]
     requireValue(/^[1-9]\d{0,9}$/.test(args[1]) && pid <= 2147483647 &&
-        ((["diagnose", "check"].includes(mode) && args.length === 2) ||
+        ((mode === "backup" && args.length === 4 && /^.+ - Roblox Studio$/.test(message) &&
+            /^DevFlow-[a-f0-9]{32}\.rbxl$/.test(args[3])) ||
+        (["diagnose", "check"].includes(mode) && args.length === 2) ||
         (mode === "submit" && args.length === 3 && message.trim() && message.length <= 200 &&
             !/[\x00-\x1f\x7f]/.test(message))), "Usage: diagnose PID | check PID | submit PID MESSAGE")
     const studio = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid)
@@ -91,11 +145,11 @@ function run(args) {
         return "READ ONLY: PID " + pid + " window readable, modal=" + enabled(win, "AXModal") +
             " focus=" + JSON.stringify(focusState())
     }
-    const original = inspect(app, "")
+    const original = mode === "backup" ? copyMenu(app, message) : inspect(app, "")
     const initial = focusState()
     if (mode === "check") return "READY: PID " + pid + " empty commit modal, foreground=" +
         foreground(initial) + " focus=" + JSON.stringify(initial)
-    // Only a fresh approved submit may acquire focus, never a diagnostic.
+    // Only a fresh submit or local export may acquire focus, never a diagnostic.
     if (!initial.active && !initial.frontmost) {
         requireValue(studio.activateWithOptions($.NSApplicationActivateIgnoringOtherApps), "Activation failed")
         // AppKit and Accessibility can acknowledge activation at different times.
@@ -112,6 +166,8 @@ function run(args) {
     } else {
         requireValue(foreground(initial), "Studio focus disagreement before edit: " + JSON.stringify(initial))
     }
+    if (mode === "backup") return downloadCopy(app, original, message, args[3],
+        () => foreground(focusState()), processEvents)
     function verify(text) {
         const current = inspect(app, text)
         requireValue(original.every((el, i) => $.CFEqual(el, current[i])), "Commit controls changed")

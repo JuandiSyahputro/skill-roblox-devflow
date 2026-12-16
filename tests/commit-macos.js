@@ -70,5 +70,44 @@ run = function () {
         requireValue(activations === (scenario === "disagree" ? 0 : 1), "Unexpected activation count")
         requireValue(presses === (success ? 1 : 0), "Unexpected submission count")
     }
-    return "PASS: read-only check, cached AppKit state, delayed AX, changed controls, lost focus, single submission"
+    const testCopy = Function("$","children","matches","read","enabled","requireValue",
+        uniqueControl.toString()+"\n"+copyMenu.toString()+"\nreturn ("+downloadCopy.toString()+")")
+    for (const fault of ["wrongFolder","otherDialog","focus","differentButton","nonempty",
+                         "duplicate","disabled","wrongWindow","ambiguousPress","ok"]) {
+        const field = {AXIdentifier:"saveAsNameTextField",AXEnabled:true,AXValue:fault==="nonempty"?"other":""}
+        const save = {AXIdentifier:"OKButton",AXTitle:"Save",AXEnabled:true}
+        const folder = {AXIdentifier:"where popup",AXValue:fault==="wrongFolder"?"Desktop":"Documents"}
+        const group = {AXRole:"AXSplitGroup",kids:[field,save,folder]}
+        if (fault==="duplicate") group.kids.push(Object.assign({},save))
+        if (fault==="disabled") save.AXEnabled=false
+        const dlg = {AXModal:true,AXTitle:fault==="otherDialog"?"Save As":"Download a Copy",kids:[group]}
+        const item = {AXTitle:"Download a Copy",AXEnabled:true}
+        const menu = {AXRole:"AXMenu",kids:[item]}
+        const win = {AXTitle:"Example - Roblox Studio",AXModal:false}
+        const app = {AXFocusedWindow:win,AXMenuBar:{kids:[{AXTitle:"File",kids:[menu]}]}}
+        let count = 0, requests = 0, focused = true, failed = false
+        const api = Object.assign(x=>x,{
+            CFEqual:(a,b)=>a===b,
+            AXUIElementPerformAction(el) {
+                if (el===item) { requests++; app.AXFocusedWindow=dlg }
+                else {
+                    count++
+                    if (fault==="ambiguousPress") return -1
+                }
+                return 0
+            },
+            AXUIElementSetAttributeValue(el,k,v) { el[k]=v; return 0 }
+        })
+        const copy=testCopy(api,x=>x.kids,(a,b)=>a===b,(x,k)=>x[k],(x,k)=>x[k],requireValue)
+        try {
+            copy(app,[win,item],fault==="wrongWindow"?"Other - Roblox Studio":win.AXTitle,"name.rbxl",()=>focused,()=>{
+                if (fault==="focus") focused=false
+                if (fault==="differentButton") group.kids[1]=Object.assign({},save)
+            })
+        } catch (err) { failed=true }
+        requireValue(requests===(fault==="wrongWindow"?0:1),"Unexpected menu request: "+fault)
+        requireValue(failed===(fault!=="ok") && count===(!failed || fault==="ambiguousPress"?1:0),
+            "Unexpected backup press: "+fault)
+    }
+    return "PASS: commit and local copy safeguards, focus changes, single submission"
 }

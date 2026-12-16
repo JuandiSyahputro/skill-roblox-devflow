@@ -35,6 +35,10 @@ An authorized maintainer may disable either optional automation flag in Explorer
 
 A promoted version is a single destination entry, not a copy of the source configuration. It adds `SourceUniverseId`, `SourcePlaceId`, `SourceDigest`, `Approval`, `BackupSha256` and `Contributors` attributes. The digest covers the ordered source history through the promoted version. The approval token binds the reviewed plan; it is not user consent. Keep the full destination backup and verification receipt private. Reconcile any independent destination releases before the next promotion. See [Environment promotion](../skills/skill-roblox-devflow/references/workflow.md#environment-promotion).
 
+### Local place backups
+
+[AutoBackup](../skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review) is requested separately from a comparison. No Studio flag enables unattended exports. ALPHA and BETA copies use `Documents/DevFlowBackups/<UTC>-<unique>/`, separate from workspace repair backups. Keep the place, `manifest.json` and `verified.json` together. A missing or damaged managed receipt blocks promotion. Create and verify a fresh copy if the destination changes. A local place export does not back up cloud player data.
+
 ### Existing projects
 
 For a compatible `ServerStorage.AI.Environments` tree, Skill Roblox DevFlow requires one matching profile with a canonical `CurrentVersion` and supported environment name. The confirmation page offers adoption. It copies the version, permitted automation flags, project context and architecture if present. It links the original profile, preserving all old records in place. Custom rules, historical entries and unrelated automation are **not** rewritten. Review existing rules and disable the previous release writer before using Skill Roblox DevFlow. Other layouts or ambiguous matches require manual reconciliation. Back up before migration; setup is an undoable Studio edit.

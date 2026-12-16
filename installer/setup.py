@@ -8,8 +8,10 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 if __package__:
@@ -20,7 +22,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 
 
 def default_home():
@@ -195,21 +197,105 @@ def sync(root, universe, place, data, base):
     return sha(new)
 
 
-def studio_header(universe, place):
+def studio_header(universe, place, *, restored=False):
     check_ids(universe, place)
     source = (ROOT / "studio-plugin/src/Project.luau").read_text(encoding="utf-8")
     return f"""assert(game:GetService("RunService"):IsEdit(), "Use Edit mode")
-assert(game.GameId == {universe} and game.PlaceId == {place}, "Wrong Studio target")
+assert(game.GameId == {0 if restored else universe} and game.PlaceId == {0 if restored else place}, "Wrong Studio target")
 local Project = (function()
 {source}
 end)()
 local storage = game:GetService("ServerStorage")
 local http = game:GetService("HttpService")
-local root = assert(Project.inspect(storage, game.GameId, game.PlaceId), "Run Skill Roblox DevFlow setup first")
+local root = assert(Project.inspect(storage, {universe}, {place}), "Run Skill Roblox DevFlow setup first")
 """
 
 
-def release_title(environment, version, topic, username):
+def inventory(universe, place, restored=False):
+    """Read-only. Export fingerprints and lookup hints, never script bodies."""
+    return studio_header(universe, place, restored=restored) + r'''
+local encoder = game:GetService("EncodingService")
+local serializer = game:GetService("SerializationService")
+local editor = game:GetService("ScriptEditorService")
+local reflection = game:GetService("ReflectionService")
+local developer = game:GetService("StudioService"):GetUserId()
+local opening = game.PlaceVersion
+local function hash(bytes)
+    local digest = encoder:ComputeBufferHash(bytes, Enum.HashAlgorithm.Sha256)
+    local hex = {}
+    for i=0,31 do hex[i+1]=string.format("%02x",buffer.readu8(digest,i)) end
+    return table.concat(hex)
+end
+local function path(v)
+    local parts = {}
+    while v and v ~= game do
+        assert(v.Name:find("%S") and not v.Name:find("[/\\%c]") and v.Name~="." and v.Name~="..",
+            "Unsupported path component")
+        table.insert(parts,1,v.Name)
+        v=v.Parent
+    end
+    assert(v==game,"Unparented reference")
+    return table.concat(parts,"/")
+end
+local roots, objects, scripts, hints, refs, services = {}, {}, {}, {}, {}, {}
+local function add(map,key,value)
+    map[key] = map[key] or {}
+    map[key][value] = true
+end
+local properties = {}
+local function inspect(v)
+    local key=path(v)
+    assert(not objects[key] and v.Archivable and not v:IsA("PackageLink"), "Review duplicate, non-archivable or packaged object: "..key)
+    objects[key]=v.ClassName
+    if v:IsA("LuaSourceContainer") then
+        local text=v.Source
+        assert(editor:GetEditorSource(v)==text, "Pending script: "..key)
+        scripts[key]=hash(buffer.fromstring(text))
+        for _,method in {"WaitForChild","FindFirstChild"} do
+            for name in text:gmatch(method.."%s*%(%s*['\"]([^'\"]+)['\"]") do add(hints,key,name) end
+        end
+        for service in text:gmatch("GetService%s*%(%s*['\"]([%w_]+)['\"]") do add(services,key,service) end
+    end
+    properties[v.ClassName]=properties[v.ClassName] or reflection:GetPropertiesOfClass(v.ClassName)
+    for _,prop in properties[v.ClassName] do
+        if prop.Serialized and prop.Name~="Parent" then
+            local ok,value=pcall(function() return v[prop.Name] end)
+            if ok and typeof(value)=="Instance" then add(refs,key,path(value)) end
+        end
+    end
+end
+local player=game:GetService("StarterPlayer")
+for _,parent in {workspace,storage,game:GetService("ServerScriptService"),game:GetService("ReplicatedStorage"),
+    game:GetService("ReplicatedFirst"),game:GetService("StarterGui"),game:GetService("StarterPack"),
+    player.StarterPlayerScripts,player.StarterCharacterScripts,game:GetService("Teams"),
+    game:GetService("Lighting"),game:GetService("SoundService"),game:GetService("MaterialService"),
+    game:GetService("LocalizationService"),game:GetService("TextChatService")} do
+    for _,v in parent:GetChildren() do
+        if v~=root and not (parent==workspace and (v==workspace.CurrentCamera or v:IsA("Terrain"))) then
+            inspect(v)
+            -- Assign referents in stable child-first order, independent of insertion order.
+            local tree=v:GetDescendants()
+            for _,child in tree do inspect(child) end
+            table.insert(tree,v)
+            table.sort(tree,function(a,b) return path(a)>path(b) end)
+            roots[path(v)]=hash(serializer:SerializeInstancesAsync(tree))
+        end
+    end
+end
+assert(game:GetService("StudioService"):GetUserId()==developer and game.PlaceVersion==opening
+    and game:GetService("RunService"):IsEdit(),"Session changed")
+local history=Project.history(root,http)
+history.developer=developer
+history.placeVersion=opening
+return http:JSONEncode({history=history,snapshot=Project.snapshot(root),localFile=game.PlaceId==0,
+    roots=roots,objects=objects,scripts=scripts,hints=hints,refs=refs,services=services,
+    settings={CameraMode=player.CameraMode.Name,CameraMinZoomDistance=player.CameraMinZoomDistance,
+        CameraMaxZoomDistance=player.CameraMaxZoomDistance,StreamingEnabled=workspace.StreamingEnabled,
+        Gravity=workspace.Gravity,RespawnTime=game:GetService("Players").RespawnTime}})
+'''
+
+
+def release_heading(environment, version, topic, username, whole_words):
     """Mirror the ASCII title and byte budget in Project.record."""
     prefix = f"[{environment}] v{version} "
     suffix = " @" + username
@@ -219,7 +305,12 @@ def release_title(environment, version, topic, username):
     if room <= 0:
         raise ValueError("Version title too long")
     short = " ".join(re.sub(r"[^ -~]", "", topic).split()) or "Update"
-    return prefix + short[:room] + suffix
+    if whole_words and len(short) > room:
+        # Send the same shortened topic to Project.record as the preview.
+        first = short.split(" & ", 1)[0]
+        short = first if len(first) <= room else first[:room + 1].rsplit(" ", 1)[0][:room]
+        topic = short
+    return prefix + short[:room] + suffix, topic
 
 
 def studio_command(universe, place, release=None, history=False, confirm=None):
@@ -275,8 +366,9 @@ return http:JSONEncode(result)"""
     if max(len(record.encode()), len(description.encode())) > 16000:
         raise ValueError("Shorten the release notes before recording")
     version = bumped(release["base"], release["kind"])
-    title = release_title(release["environment"], version, notes["topic"], username)
-    release = dict(release, changeRecord=record, noteTopic=notes["topic"],
+    title, topic = release_heading(release["environment"], version, notes["topic"], username,
+                                   release.get("wholeWordTitle") is True)
+    release = dict(release, changeRecord=record, noteTopic=topic,
                    description=notes["description"], language=language)
     release.pop("changes", None)
     # The exact proposed record can be reviewed before draft submission.
@@ -765,7 +857,9 @@ def workflow(data, state, phase, action=None, confirm=None):
             raise ValueError("Use only release content; identity comes from the scan")
         if not isinstance(release.get("changes"), list) or not release["changes"] or not release["details"].strip():
             raise ValueError("Supply structured changes and test gaps before review")
-        release.update(identity, base=scan["version"], previousHandover=scan["handover"], verified=False)
+        # Keep older pending plans on their original title and approval algorithm.
+        release.update(identity, base=scan["version"], previousHandover=scan["handover"],
+                       verified=False, wholeWordTitle=True)
         if "architectureNote" in release:
             release["previousArchitecture"] = scan["architecture"]
         release["details"] = "\n".join([release["details"], data["message"], ", ".join(sorted(scope)), results])
@@ -835,9 +929,118 @@ def context_delta(raw, snapshot, universe, place):
                 changed=changed, latestChanged=prior.get("latest") != snapshot.get("latest"))
 
 
+def local_copy(pid, window, folder):
+    """Request one local copy from an independently mapped macOS Studio process."""
+    if sys.platform != "darwin" or not pid or pid < 1 or not window:
+        raise ValueError("Use a verified macOS Studio PID and exact window title or supply --backup")
+    helper = "automation/macos/Commit.js"
+    manifest = ROOT / SKILL / "manifest.json"
+    if not manifest.is_file():
+        manifest = ROOT / "manifest.json"
+    source = (ROOT / helper).read_bytes()
+    if sha(source) != json.loads(manifest.read_bytes())["sha256"][helper]:
+        raise ValueError("Review backup helper checksum")
+    name = "DevFlow-" + uuid.uuid4().hex + ".rbxl"
+    path = check_path(folder / name)
+    if path.exists():
+        raise ValueError("Export path already exists")
+    print(f"Local export requested: {path}. If interrupted, inspect before retrying.", file=sys.stderr, flush=True)
+    try:
+        result = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-", "backup", str(pid), window, name],
+                                input=source, stdout=subprocess.PIPE, timeout=30)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Inspect the open dialog and export path; do not retry") from exc
+    if result.returncode or result.stdout.strip() != ("COPY REQUESTED: " + name).encode():
+        raise ValueError("Inspect Studio and complete Download a Copy manually; do not resubmit")
+    for _ in range(120):
+        if check_path(path).is_file():
+            try:
+                digest = promotion.copy_digest(path)
+            except ValueError:
+                pass  # Studio may still be writing the last chunk.
+            else:
+                time.sleep(0.3)
+                if digest == promotion.copy_digest(check_path(path)):
+                    return path
+        time.sleep(0.25)
+    raise ValueError(f"Local copy unconfirmed. Inspect {path}; do not resubmit")
+
+
+def backup(args, history):
+    check_ids(args.universe, args.place)
+    check_ids(history["developer"], history["placeVersion"])
+    version, env = history["version"], history["environment"]
+    semver(version)
+    if (env not in ("ALPHA", "BETA") or env != args.environment or
+            (args.universe, args.place) != (history["universe"], history["place"])):
+        raise ValueError("Verify the ALPHA/BETA history export against the requested target")
+    if args.backup and (args.pid is not None or args.window is not None):
+        raise ValueError("Use an existing file OR request a local copy")
+    docs = default_home().parent.parent
+    base = check_path(docs / "DevFlowBackups")
+    base.mkdir(mode=0o700, exist_ok=True)
+    source = check_path(args.backup.absolute()) if args.backup else local_copy(args.pid, args.window, docs)
+    digest = promotion.copy_digest(source)
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    folder = Path(tempfile.mkdtemp(prefix=stamp + "-", dir=base))
+    target = folder / f"{env}-v{version}-{args.place}-{stamp}{source.suffix.lower()}"
+    with source.open("rb") as src, target.open("xb") as dst:
+        shutil.copyfileobj(src, dst)
+    if promotion.copy_digest(target) != digest or promotion.copy_digest(source) != digest:
+        raise ValueError("Copy changed during export; inspect both files")
+    record = {key: history[key] for key in ("universe", "place", "environment", "placeVersion", "version", "developer")}
+    record.update(file=target.name, sha256=digest, bytes=target.stat().st_size, createdUtc=stamp,
+                  historyDigest=promotion.digest(history), restore="pending")
+    write(folder / "manifest.json", encode(record), None)
+    if not args.backup and promotion.copy_digest(check_path(source)) == digest:
+        source.unlink()
+    return dict(record, directory=str(folder))
+
+
+def verify_backup(path, cloud, restored):
+    path = check_path(path.absolute())
+    manifest = json.loads(read(path.parent / "manifest.json"))
+    result = promotion.verify_copy(path, manifest, cloud, restored)
+    receipt = path.parent / "verified.json"
+    previous = read(receipt)
+    if previous is None:
+        write(receipt, encode(result), None)
+    elif json.loads(previous) != result:
+        raise ValueError("Backup verification changed; keep the existing receipt and reconcile")
+    return result
+
+
+def check_backup_receipt(path, history, checksum):
+    """Never treat a pending AutoBackup as a verified local restore."""
+    path = check_path(path.absolute())
+    manifest = read(path.parent / "manifest.json")
+    managed = (any(parent.name.casefold() == "devflowbackups" for parent in path.parents)
+               or re.fullmatch(r"(ALPHA|BETA)-v\d+\.\d+\.\d+-\d+-\d{8}T\d{6}Z", path.stem, re.I))
+    if not managed and manifest is None and not (path.parent / "verified.json").exists():
+        # Legacy developer-supplied copy; the manual reopen procedure still applies.
+        return
+    record = json.loads(manifest or b"{}")
+    verified = json.loads(read(path.parent / "verified.json") or b"{}")
+    if (not isinstance(record, dict) or not isinstance(verified, dict)
+            or record.get("file") != path.name or record.get("sha256") != checksum
+            or record.get("restore") != "pending" or record.get("bytes") != path.stat().st_size
+            or record.get("historyDigest") != promotion.digest(history)
+            or any(record.get(k) != history[k] for k in ("universe","place","environment","version","developer","placeVersion"))
+            or verified.get("restore") != "compared"
+            or not isinstance(verified.get("inventoryDigest"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", verified["inventoryDigest"])
+            or any(type(verified.get(k)) is not int for k in ("roots", "objects"))
+            or not 0 < verified["roots"] <= verified["objects"]
+            or any(verified.get(k) != v for k, v in record.items() if k != "restore")):
+        raise ValueError("Reopen and verify the exact destination backup before promotion")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "context", "snapshot", "sync", "record", "draft-scan", "draft", "workflow", "history", "notes", "promote", "verify-promotion"])
+    parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "context", "snapshot", "sync", "record", "draft-scan", "draft", "workflow", "history", "notes", "promote", "verify-promotion", "backup", "inventory", "dependencies", "verify-backup"])
+    parser.add_argument("--pid", type=int, help="Independently verified Studio process for local copy")
+    parser.add_argument("--window", help="Exact verified Studio window title")
+    parser.add_argument("--restored", action="store_true", help="Inspect a separately opened local backup")
     parser.add_argument("--phase", choices=["preview","status","start",*RECOVERY])
     parser.add_argument("--developer", type=int, help="Verified Studio account for workflow status")
     parser.add_argument("--path", action="append", default=[], help="Exact Studio script path for draft-scan; repeat per script")
@@ -855,6 +1058,38 @@ def main():
     parser.add_argument("--input", type=Path, help="Read JSON from this file instead of stdin")
     parser.add_argument("--base", help="Snapshot hash from check, or empty")
     args = parser.parse_args()
+    if (args.pid is not None or args.window is not None) and args.command != "backup":
+        parser.error("--pid and --window require backup")
+    if args.restored and args.command != "inventory":
+        parser.error("--restored requires inventory")
+    if args.command in ("backup", "inventory", "dependencies", "verify-backup"):
+        if any(v is not None for v in (args.confirm, args.action, args.phase, args.developer,
+                                       args.local_id, args.from_home, args.home, args.base)) or args.path:
+            parser.error("Backup and inventory commands do not accept workflow or workspace options")
+        if args.command in ("dependencies", "verify-backup") and any(
+                v is not None for v in (args.universe, args.place, args.environment)):
+            parser.error("Use the identities in the supplied inventories")
+        if args.command == "inventory" and (args.input or args.environment):
+            parser.error("Inventory requires only the ID pair and optional --restored")
+    if args.backup and args.command not in ("backup", "verify-backup", "promote", "verify-promotion"):
+        parser.error("Unexpected --backup")
+    if args.command == "inventory":
+        print(inventory(args.universe, args.place, args.restored))
+        return
+    if args.command in ("dependencies", "verify-backup"):
+        data = json.loads(args.input.read_bytes() if args.input else sys.stdin.buffer.read())
+        if args.command == "dependencies":
+            result = promotion.dependencies(data["source"], data["destination"])
+        else:
+            if not args.backup:
+                parser.error("verify-backup requires --backup FILE")
+            result = verify_backup(args.backup, data["cloud"], data["restored"])
+        sys.stdout.buffer.write(encode(result))
+        return
+    if args.command == "backup":
+        data = json.loads(args.input.read_bytes() if args.input else sys.stdin.buffer.read())
+        sys.stdout.buffer.write(encode(backup(args, data)))
+        return
     if args.phase and args.command != "workflow":
         parser.error("--phase is only valid with workflow")
     if args.developer is not None and args.phase != "status":
@@ -922,10 +1157,13 @@ def main():
         if args.command == "verify-promotion" and not args.backup:
             raise ValueError("Supply the verified destination backup with --backup")
         if args.backup:
-            checksum = promotion.backup_digest(check_path(args.backup))
+            checksum = promotion.copy_digest(check_path(args.backup))
+            check_backup_receipt(args.backup, data["destination"], checksum)
             if data.get("backupSha256", checksum) != checksum:
                 raise ValueError("Backup mismatch")
             data["backupSha256"] = checksum
+        elif data.get("backupSha256") is not None:
+            raise ValueError("Supply --backup FILE to bind a backup digest")
         preview = promotion.plan(data, semver, check_ids)
         if args.command == "verify-promotion":
             sys.stdout.buffer.write(encode(promotion.verify(data, preview, check_ids)))

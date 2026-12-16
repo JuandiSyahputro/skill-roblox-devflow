@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 from installer import setup as tool
 
@@ -15,6 +17,136 @@ class SkillRobloxDevFlow(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve() / "Workspace with spaces"
+
+    def inventory_case(self, env="BETA"):
+        snap = dict(universe=11, place=22 if env=="BETA" else 23, version="0.1.0",
+                    environment=env, flags={})
+        path = "Workspace/Stage"
+        return dict(snapshot=snap, history=dict(snap, developer=33, placeVersion=44, entries=[]),
+                    localFile=False, studioId=env, objects={path:"Folder"}, roots={path:"a"*64},
+                    scripts=[], settings={"Gravity":190}, hints=[], refs=[], services=[])
+
+    def test_backup_requires_separate_matching_reopen(self):
+        cloud = self.inventory_case()
+        self.root.mkdir()
+        original = self.root/"copy.rbxlx"
+        original.write_bytes(b'<roblox version="4"><Item class="Workspace"/></roblox>')
+        args = SimpleNamespace(universe=11,place=22,environment="BETA",backup=original,pid=None,window=None)
+        with patch.object(tool,"default_home",return_value=self.root/"Roblox"/"Workspaces"):
+            first = tool.backup(args,cloud["history"])
+            second = tool.backup(args,cloud["history"])
+        self.assertNotEqual(first["directory"],second["directory"])
+        file = Path(first["directory"])/first["file"]
+        self.assertEqual(original.read_bytes(),file.read_bytes())
+        with self.assertRaisesRegex(ValueError,"Reopen"):
+            tool.check_backup_receipt(file,cloud["history"],first["sha256"])
+        restored = dict(cloud,localFile=True,file=file.name,history=dict(cloud["history"],placeVersion=0))
+        with self.assertRaisesRegex(ValueError,"sessions"):
+            tool.verify_backup(file,cloud,restored)
+        restored["studioId"]="local"
+        with self.assertRaisesRegex(ValueError,"settings"):
+            tool.verify_backup(file,cloud,dict(restored,settings={"Gravity":50}))
+        self.assertFalse((file.parent/"verified.json").exists())
+        self.assertEqual(tool.verify_backup(file,cloud,restored)["restore"],"compared")
+        tool.check_backup_receipt(file,cloud["history"],first["sha256"])
+        with self.assertRaises(ValueError):
+            tool.check_backup_receipt(file,dict(cloud["history"],placeVersion=45),first["sha256"])
+        file.write_bytes(file.read_bytes().replace(b'4',b'5'))
+        with self.assertRaises(ValueError):
+            tool.verify_backup(file,cloud,restored)
+
+    def test_backup_truncation_and_wrong_format(self):
+        self.root.mkdir()
+        for name,raw in (("place.rbxl",b"<roblox!\x89\xff\r\n\x1a\n"+bytes(18)),
+                         ("place.rbxlx",b'<roblox version="4"><Item class="Workspace"/>'),
+                         ("model.rbxlx",b'<roblox version="4"><Item class="Folder"/></roblox>')):
+            path = self.root/name
+            path.write_bytes(raw)
+            with self.subTest(name=name),self.assertRaises(ValueError):
+                tool.promotion.copy_digest(path)
+
+    def test_managed_backup_cannot_fall_back_to_manual(self):
+        history = self.inventory_case()["history"]
+        folder = self.root / "DevFlowBackups" / "copy"
+        folder.mkdir(parents=True)
+        file = folder / "copy.rbxlx"
+        file.write_bytes(b'<roblox version="4"><Item class="Workspace"/></roblox>')
+        checksum = tool.promotion.copy_digest(file)
+        record = dict(history, file=file.name, bytes=file.stat().st_size, sha256=checksum,
+                      restore="pending", historyDigest=tool.promotion.digest(history))
+        receipt = dict(record, restore="compared", roots=1, objects=2, inventoryDigest="a"*64)
+        for manifest, verified in ((None,None), ({},receipt), (record,dict(receipt, inventoryDigest="x")),
+                                   (record,dict(receipt,roots=3)), (dict(record,place=99),dict(receipt,place=99))):
+            if manifest is not None:
+                (folder/"manifest.json").write_bytes(tool.encode(manifest))
+                (folder/"verified.json").write_bytes(tool.encode(verified))
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError,"Reopen"):
+                tool.check_backup_receipt(file,history,checksum)
+
+    def test_backup_cli_rejects_conflicting_options_before_export(self):
+        for args in (["inventory","--confirm","token"], ["dependencies","--action","commit"],
+                     ["backup","--local-id","other"], ["verify-backup","--phase","start"]):
+            result = subprocess.run([sys.executable,"-B",str(tool.ROOT/"installer/setup.py"),*args],
+                                    input=b"",capture_output=True)
+            with self.subTest(args=args):
+                self.assertEqual(result.returncode,2)
+                self.assertIn(b"workflow or workspace",result.stderr)
+
+    def test_manual_promotion_requires_complete_file_and_real_digest(self):
+        args = [sys.executable,"-B",str(tool.ROOT/"installer/setup.py"),"promote",
+                "--universe","102","--place","204"]
+        data = self.promotion_fixture()
+        file = self.root.parent/"partial.rbxlx"
+        file.write_bytes(b'<roblox version="4"><Item class="Workspace"/>')
+        for extra in ([], ["--backup",str(file)]):
+            result = subprocess.run(args+extra, input=tool.encode(dict(data,backupSha256=tool.sha(file.read_bytes()))),
+                                    capture_output=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertNotIn(b"confirmation",result.stdout)
+
+    def test_dependency_preview_flags_nested_changes_and_invalid_hints(self):
+        a,b = self.inventory_case("ALPHA"),self.inventory_case()
+        script = "Workspace/Stage/Clock"
+        target = "Workspace/Stage/Target"
+        for scan in (a,b):
+            scan["objects"][script] = "Script"
+            scan["scripts"] = {script:"a"*64}
+            scan["objects"][target] = "Part"
+        b["scripts"][script] = "b"*64
+        b["objects"][target] = "Folder"
+        b["objects"]["Workspace/Stage/Local"] = "Folder"
+        b["roots"]["Workspace/Stage"] = "f"*64
+        a["refs"] = {script:{target:True}}
+        review = tool.promotion.dependencies(a,b)
+        self.assertEqual(review["destinationOnly"],["Workspace/Stage/Local"])
+        self.assertEqual(review["classConflicts"],{target:["Folder","Part"]})
+        self.assertEqual(review["changedScripts"],[script])
+        self.assertEqual(review["changedReferences"],[script])
+        for hints in ({script:"Target"}, {target:{"Clock":True}}, {script:{"Target":False}}):
+            with self.assertRaisesRegex(ValueError,"inventory hints"):
+                tool.promotion.dependencies(dict(a,hints=hints),b)
+
+    def test_dependency_preview_keeps_ambiguous_and_target_only_objects(self):
+        a,b = self.inventory_case("ALPHA"),self.inventory_case()
+        script = "ServerScriptService/Clock"
+        a["objects"].update({script:"Script","Workspace/Stage/Label":"Part",
+                             "Workspace/Label":"Part","Workspace/Stage/Timer":"Part"})
+        a["roots"].update({script:"b"*64,"Workspace/Label":"c"*64})
+        a["scripts"]={script:"d"*64}
+        a["hints"]={script:{"Label":True,"Timer":True,"Generated":True}}
+        a["refs"]={script:{"Workspace/Stage/Timer":True}}
+        b["roots"].update({"Workspace/Local":"f"*64,"Workspace/Stage":"e"*64})
+        b["objects"]["Workspace/Local"]="Folder"
+        result=tool.promotion.dependencies(a,b)
+        self.assertEqual(result["preserve"],["Workspace/Local"])
+        self.assertEqual(result["reviewChanged"],["Workspace/Stage"])
+        self.assertEqual(result["missingCandidates"],result["missingReferences"])
+        self.assertEqual(len(result["ambiguous"][script]["Label"]),2)
+        self.assertEqual(result["unresolved"][script],["Generated"])
+        self.assertNotIn("confirmation",result)
+        del a["scripts"][script]
+        with self.assertRaisesRegex(ValueError,"Incomplete"):
+            tool.promotion.dependencies(a,b)
 
     def test_retired_task_command_leaves_old_history_alone(self):
         self.root.mkdir()
@@ -54,6 +186,18 @@ class SkillRobloxDevFlow(unittest.TestCase):
                     baseline=dict(scan, editor=scan["shared"]),
                     checks={"L2":dict(passed=True,result="Timer passed")}, release=release,
                     message=data["message"], ui=dict(active=True, idle=True, pending=[path]))
+
+    def test_workflow_title_keeps_complete_feature_and_both_changes(self):
+        data = self.workflow_case()
+        data["release"]["changes"] = [
+            dict(category="Fixed",feature="Queue countdown",summary="Fixed the timer."),
+            dict(category="Changed",feature="Notification display",summary="Updated labels.")]
+        result = tool.workflow(data,self.root,"preview")
+        self.assertEqual(result["preview"]["title"],"[ALPHA] v0.1.0 Queue countdown @Example")
+        self.assertIn("Updated labels.",result["preview"]["description"])
+        plan = result["plan"]
+        del plan["release"]["wholeWordTitle"]
+        self.assertEqual(tool.draft_preview(plan)[0]["title"],"[ALPHA] v0.1.0 Queue countdown & Notifi @Example")
 
     def test_workflow_preview_recovery_and_verified_save(self):
         data = self.workflow_case()
