@@ -227,45 +227,45 @@ local function agentPrompt(text)
             end
         end)
     end)
-    local managed = #clipboardKey == 64
-    local button, hint
+    local function selectPrompt()
+        if promptBox ~= box or not widget.Enabled then return end
+        box:CaptureFocus()
+        task.defer(selectAll)
+    end
+    row("Select prompt",selectPrompt,true)
+    local hint = row("Press ⌘C or Ctrl+C to copy, then paste into your agent.")
+    hint.TextSize = 13
+    if #clipboardKey ~= 64 then return end
+    local button
     local busy = false
     local function copy()
         if busy or promptBox ~= box or not widget.Enabled then return end
-        if managed then
-            busy = true
-            button.Text = "Copying…"
-            local ok, response = pcall(function()
-                return game:GetService("HttpService"):RequestAsync({
-                    Url="http://127.0.0.1:48763/v1/copy", Method="POST", Body=text,
-                    Headers={
-                        ["Content-Type"]="text/plain",
-                        ["X-DevFlow-Key"]=clipboardKey:sub(1,32),
-                        ["X-DevFlow-Time"]=tostring(os.time()),
-                    },
-                })
-            end)
-            busy = false
-            if promptBox ~= box or not widget.Enabled then return end
-            if ok and response.Success and response.StatusCode==200 and response.Body=="copied:"..clipboardKey:sub(33) then
-                button.Text = "Copied!"
-                hint.Text = "Paste into your agent with ⌘V or Ctrl+V."
-                hint.TextColor3 = colors.mint
-                return
-            end
-            button.Text = "Retry copy"
-            hint.Text = "Automatic copy unavailable. Press ⌘C or Ctrl+C to copy the selected prompt."
-            hint.TextColor3 = colors.warning
+        busy = true
+        button.Text = "Copying…"
+        local ok, response = pcall(function()
+            return game:GetService("HttpService"):RequestAsync({
+                Url="http://127.0.0.1:48763/v1/copy", Method="POST", Body=text,
+                Headers={
+                    ["Content-Type"]="text/plain",
+                    ["X-DevFlow-Key"]=clipboardKey:sub(1,32),
+                    ["X-DevFlow-Time"]=tostring(os.time()),
+                },
+            })
+        end)
+        busy = false
+        if promptBox ~= box or not widget.Enabled then return end
+        if ok and response.Success and response.StatusCode==200 and response.Body=="copied:"..clipboardKey:sub(33) then
+            button.Text = "Copied!"
+            hint.Text = "Paste into your agent with ⌘V or Ctrl+V."
+            hint.TextColor3 = colors.mint
+            return
         end
-        if current == index then
-            box:CaptureFocus()
-            task.defer(selectAll)
-        end
+        button.Text = "Retry copy"
+        hint.Text = "Automatic copy unavailable. Select the prompt and press ⌘C or Ctrl+C."
+        hint.TextColor3 = colors.muted
+        if current == index + 1 then selectPrompt() end
     end
-    button = row(if managed then "Copy prompt" else "Select prompt",copy,true)
-    hint = row(if managed then "Use the local companion, or select the text and press ⌘C or Ctrl+C."
-        else "Press ⌘C or Ctrl+C, then paste into your agent.")
-    hint.TextSize = 13
+    button = row("Copy with companion",copy)
 end
 
 local function close() widget.Enabled = false end
@@ -316,7 +316,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.8.0"
+local toolVersion = "2.8.1"
 local http = game:GetService("HttpService")
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
@@ -399,18 +399,19 @@ local function updates(back,failed)
         if marker.Parent and widget.Enabled then updates(back,not ok)
         elseif waitingForCheck then waitingForCheck(ok) end
     end
+    local function updatePrompt()
+        agentPrompt("Load skill-roblox-devflow. Check my installed version and verify the latest stable release at https://github.com/JuandiSyahputro/skill-roblox-devflow. Preview the managed update and ask before installing. Preserve local edits and game history.")
+        row("Back",home)
+    end
     local function help()
         if #clipboardKey==64 then
             screen("Couldn’t verify the update",home)
-            row("Check the companion terminal for the result. If it isn’t running, start it from your installed skill folder.")
-            note("Mac    python3 automation/clipboard.py\nWindows    py -3 automation\\clipboard.py")
-            row("Allow access to 127.0.0.1:48763 if Studio asks. Your agent can also check the installation.")
+            row("Ask your agent to verify the installation before trying again. If the companion is running, check its terminal for the result.")
         else
             screen("Update the standalone plugin",home)
             row("Replace your standalone plugin with the verified .rbxmx from GitHub. Keep only one copy active.")
         end
-        agentPrompt("Load skill-roblox-devflow. Check my installed version and verify the latest stable release at https://github.com/JuandiSyahputro/skill-roblox-devflow. Preview the managed update and ask before installing. Preserve local edits and game history.")
-        row("Back",home)
+        updatePrompt()
     end
     local include = true
     local function install()
@@ -439,12 +440,13 @@ local function updates(back,failed)
         if not ok then return help() end
         screen("Update verified",back)
         note("Installed v"..installedVersion.."   ·   Workspaces checked: "..count,colors.mint)
-        row("Save your work, then restart Studio, your agent and the companion when convenient.")
+        row("Save your work and restart Studio and your agent. Restart the companion only if you use it.")
         row("Done",back,true)
     end
     local function confirm()
         screen("Install v"..release.version.."?",home)
-        row("The local companion will update your Studio plugin, AI skill and helpers. It backs up changed files first.")
+        row("Start the companion from your installed skill folder for this update. It backs up changed files before installing.")
+        note("Mac    python3 automation/clipboard.py\nWindows    py -3 automation\\clipboard.py")
         note(if include then "Includes managed workspaces in the default folder." else "Tools only. Project workspaces stay as they are.")
         row("Your game, drafts and release history stay as they are. Restart Studio when you’re ready.")
         row("Back",home)
@@ -462,7 +464,7 @@ local function updates(back,failed)
         end
     elseif installedVersion then
         screen("Update installed",back)
-        row("Restart Studio, your agent and the companion to use v"..installedVersion..".")
+        row("Restart Studio and your agent to use v"..installedVersion..". Restart the companion only if you use it.")
     elseif failed then
         screen("Couldn’t check for updates",back)
         row("Check your connection and allow api.github.com in Studio’s Plugin Management. You can keep using v"..toolVersion..".")
@@ -474,7 +476,16 @@ local function updates(back,failed)
         local summary = release.notes:match("^[^\n]+") or "No release notes provided."
         local limit = utf8.offset(summary,141)
         row(if limit then summary:sub(1,limit-1).."…" else summary)
-        row("Update now",if #clipboardKey==64 then confirm else help,true)
+        if #clipboardKey==64 then
+            row("Ask my agent to update",function()
+                screen("Update with your agent",home)
+                row("Copy this prompt into your agent to review the update before installing.")
+                updatePrompt()
+            end,true)
+            row("Install with companion",confirm)
+        else
+            row("Update now",help,true)
+        end
         row("View changelog",function()
             screen("What’s new in v"..release.version,home)
             row(if release.notes=="" then "No release notes provided." else release.notes)

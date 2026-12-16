@@ -107,7 +107,7 @@ Choose the row that matches what you see in Studio:
 | **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check Drafts Mode**, then **Connect your agent**. Send the prompt. After your agent verifies the workspace, choose **Review setup** and finish. |
 
 > [!TIP]
-> With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. With the [clipboard companion](#one-click-prompt-copy) running, choose **Copy prompt**, then paste into your agent's chat.
+> With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent's chat.
 
 The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
 
@@ -122,20 +122,20 @@ On new development profiles, assisted commits require approval and verified chan
 
 ## Update DevFlow
 
-Open **DevFlow updates** in the wizard. If you see **Update available**, choose **View changelog** to read the changes. Choose **Update now** to review what will change, then **Download and install** to begin. You can also choose **Remind me tomorrow** or **Skip this version**.
+Open **DevFlow updates** in the wizard. Choose **View changelog** to read the changes. For a managed installation, choose **Ask my agent to update**, then copy the prompt into your agent to review the update before installing.
 
-The managed plugin uses the [local companion](#one-click-prompt-copy) for installation. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
+To install directly from Studio, choose **Install with companion**. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
 
 ## One-click prompt copy
 
-Use the managed plugin from the [installer](INSTALL.md). Restart Studio after updating. From the installed skill folder or the extracted toolkit, run the optional companion in a terminal:
+The companion is optional. You can copy prompts manually, work with your agent and check for updates without it. For one-click copying or installation from Studio, use the managed plugin and run the companion from the installed skill folder:
 
 | Computer | Command |
 | --- | --- |
 | Mac | `python3 automation/clipboard.py` |
 | Windows | `py -3 automation\clipboard.py` |
 
-Keep that terminal open. Click **Copy prompt** in Studio. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. When you see **Copied!**, paste with **⌘V** or **Ctrl+V**. If the permission prompt took a while, use **Retry copy**.
+Keep that terminal open. Click **Copy with companion** in Studio. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. When you see **Copied!**, paste with **⌘V** or **Ctrl+V**. If the permission prompt took a while, use **Retry copy**.
 
 Stop the companion with **Ctrl+C** in its terminal. If it’s unavailable, the wizard selects the text for **⌘C** or **Ctrl+C**. The standalone plugin uses **Select prompt** and manual copying.
 

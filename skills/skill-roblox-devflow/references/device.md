@@ -12,7 +12,7 @@ During cloud setup run the [Drafts Mode check](workflow.md#verify-drafts-mode). 
 
 ## Smart Updater
 
-From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 bootstrap/update.py --check` to compare the installation with the official stable release. On Windows use `py -3`. For an approved upgrade, run without `--check` and confirm the version and scope. Use `--global-only` unless the developer wants all default managed workspaces refreshed too. Custom locations require separate workspace preflight. The Studio wizard uses the paired companion for the same update. Restart the companion, Studio and agent after verification.
+From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 bootstrap/update.py --check` to compare the installation with the official stable release. On Windows use `py -3`. For an approved upgrade, run without `--check` and confirm the version and scope. Use `--global-only` unless the developer wants all default managed workspaces refreshed too. Custom locations require separate workspace preflight. Only direct installation from Studio needs the companion. Restart Studio and the agent after verification, plus the companion if in use.
 
 ## Workspace preflight
 
@@ -37,7 +37,7 @@ Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` wi
 
 ## Optional clipboard companion
 
-For one-click copy, use the managed plugin and verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root. Keep it running during use; Ctrl+C stops it. Never print or share the pairing key. Restart Studio after installing. The first **Copy prompt** click may request permission for `127.0.0.1:48763`. If unavailable, use the selected text with ⌘C or Ctrl+C. The standalone model uses manual selection.
+Default to **Select prompt** and ⌘C or Ctrl+C. For one-click copy, use the managed plugin and verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root. Keep it running during use; Ctrl+C stops it. Never print or share the pairing key. The first **Copy with companion** click may request permission for `127.0.0.1:48763`. The standalone model uses manual selection.
 
 ## Read-only permission diagnostics
 
