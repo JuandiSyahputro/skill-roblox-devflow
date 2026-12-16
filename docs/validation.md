@@ -1,5 +1,7 @@
 # Validation and troubleshooting
 
+For the [workflow runner](../skills/skill-roblox-devflow/references/workflow.md#workflow-runner), compare a scoped Edit scan against independently computed UTF-8 hashes in a disposable place. Include a script with non-ASCII text. Check a duplicate path, an existing draft, an excluded new file and a concurrent memory update. Run a synthetic preview with L2 only; verify no Play or multiplayer claim. Interrupt after each issued action, inspect `status` twice, and confirm no receipt mutation or repeated action. After approved completion compare the linked record, saved title and description, handover and architecture with a fresh snapshot. Record OS, Studio build, calls, approvals, retries and manual interventions separately. Compare matched tasks before reporting performance gains.
+
 Check Drafts Mode with Experience Settings initially closed. Confirm the agent closes the clean window and verifies its absence before replying, including when the action incorrectly reports “already closed”. Repeat with settings already open and with pending changes: the agent must leave both intact.
 
 In a disposable Studio session open **DevFlow updates → Check now**. Compare the stable version with `bootstrap/update.py --check`. Test daily checks off, manual refresh, offline access, skip, reminder and Back. Use a temporary installation for upgrade tests. Verify the reviewed version and digest, workspace inclusion, unchanged snapshots and conflicting-edit refusal.

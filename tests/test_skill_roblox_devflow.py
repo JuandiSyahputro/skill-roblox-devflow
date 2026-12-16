@@ -42,6 +42,148 @@ class SkillRobloxDevFlow(unittest.TestCase):
                     evidence=dict(live=live,active=True,idle=True,pending=[path],
                                   shared={path:"a"*64},editor={path:"b"*64}))
 
+    def workflow_case(self):
+        data = self.draft_case()
+        ev = data["evidence"]
+        scan = dict(ev["live"], shared=ev["shared"], editor=ev["editor"],
+                    unreadable=[], handover="", architecture="Prior")
+        path = data["drafts"][0]["path"]
+        release = {k:data["release"][k] for k in ("summary","details","changes","kind","handover")}
+        release["architectureNote"] = "Queue owns the countdown."
+        return dict(scan=scan, studioId=scan["studioId"], scope={path:"task"},
+                    baseline=dict(scan, editor=scan["shared"]),
+                    checks={"L2":dict(passed=True,result="Timer passed")}, release=release,
+                    message=data["message"], ui=dict(active=True, idle=True, pending=[path]))
+
+    def test_workflow_preview_recovery_and_verified_save(self):
+        data = self.workflow_case()
+        preview = tool.workflow(data,self.root,"preview")
+        data["plan"] = preview["plan"]
+        token = preview["preview"]["confirmations"]["both"]
+        self.assertEqual(tool.workflow_status(self.root)["phase"],"no-pending-receipt")
+        self.assertFalse(self.root.exists())
+        def run(phase):
+            return tool.workflow(data,self.root,phase,"both",token)
+        self.assertEqual(run("start")["next"],"commit-once")
+        pending = self.root/"pending.json"
+        raw = pending.read_bytes()
+        self.assertEqual(tool.workflow_status(self.root)["phase"],"verify-commit")
+        with self.assertRaisesRegex(ValueError,"phase"):
+            run("start")
+        self.assertEqual(pending.read_bytes(),raw)
+        scan = data["scan"]
+        scan["shared"] = scan["editor"]
+        data["ui"]["pending"] = []
+        record = run("verify-commit")
+        self.assertEqual(record["next"],"record-once")
+        scan.update(version=record["version"],handover=data["release"]["handover"])
+        scan["record"] = dict(version=record["version"],base="0.0.0",linked=True,scopeDigest=record["scopeDigest"],
+                              versionApproval=record["versionApproval"],title=preview["preview"]["title"],
+                              description=preview["preview"]["description"],
+                              changes=json.dumps(tool.release_notes.normalize(data["release"]["changes"])))
+        with self.assertRaisesRegex(ValueError,"Architecture"):
+            run("verify-version")
+        scan["architecture"] += "\n" + data["release"]["architectureNote"]
+        scan["record"]["base"] = "0.0.1"
+        with self.assertRaisesRegex(ValueError,"base version"):
+            run("verify-version")
+        scan["record"]["base"] = "0.0.0"
+        saved = run("verify-version")
+        self.assertEqual(saved["next"],"save-once")
+        data["ui"]["history"] = dict(version=17,title=saved["title"],description="",refreshed=True)
+        data["saveResult"] = dict(version=17,status="Saved",notesSaved=True)
+        with self.assertRaisesRegex(ValueError,"History"):
+            run("verify-save")
+        data["ui"]["history"]["description"] = saved["description"]
+        raw = pending.read_bytes()
+        with self.assertRaisesRegex(ValueError,"History"):
+            run("verify-save")
+        scan["placeVersion"] = 17
+        data["saveResult"] = None
+        with self.assertRaisesRegex(ValueError,"History"):
+            run("verify-save")
+        self.assertEqual(pending.read_bytes(),raw)
+        scan["placeVersion"] = 15
+        data["saveResult"] = dict(version=17,status="Saved",notesSaved=True,location="TeamCreate")
+        self.assertEqual(run("verify-save")["metrics"],dict(scripts=1,verifiedSaves=1))
+        with self.assertRaises(ValueError):
+            run("start")
+
+    def test_workflow_scope_and_test_evidence(self):
+        data = self.workflow_case()
+        token = tool.workflow(data,self.root,"preview")["preview"]["confirmations"]["both"]
+        data["plan"] = tool.workflow(data,self.root,"preview")["plan"]
+        data["studioId"] = "another"
+        with self.assertRaisesRegex(ValueError,"target"):
+            tool.workflow(data,self.root,"start","both",token)
+        data["studioId"] = "session"
+        for key,value in [("scope",{}),("checks",{"L4":dict(passed=False,result="failed")}),
+                          ("checks",{}),("checks",{"L6":{}})]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                tool.workflow(dict(data,**{key:value}), self.root,"preview")
+        data["scan"]["unreadable"] = ["Unclear"]
+        with self.assertRaisesRegex(ValueError,"unreadable"):
+            tool.workflow(data,self.root,"preview")
+        self.assertFalse((self.root/"pending.json").exists())
+
+    def test_corrupt_receipts_never_restart_a_commit(self):
+        data = self.workflow_case()
+        review = tool.workflow(data,self.root,"preview")
+        data["plan"] = review["plan"]
+        token = review["preview"]["confirmations"]["both"]
+        self.root.mkdir()
+        receipt = self.root/"pending.json"
+        for raw in (b"", b"null", b"{}", b'{"phase":"verify-commit"}', b'{"phase":"unknown"}'):
+            receipt.write_bytes(raw)
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, "receipt"):
+                    tool.workflow_status(self.root)
+                with self.assertRaisesRegex(ValueError, "receipt"):
+                    tool.workflow(data,self.root,"start","both",token)
+                self.assertEqual(receipt.read_bytes(),raw)
+
+    def test_workflow_rejects_stale_baseline_and_disabled_review(self):
+        for key, value in (("studioId","old-session"),("architecture","previous"),("handover","old"),
+                           ("verifiedAbsent","ServerScriptService/Queue"),("editor",{})):
+            data = self.workflow_case()
+            data["baseline"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                tool.workflow(data,self.root,"preview")
+        for key in ("AutoDetectChanges","PromptAfterChanges"):
+            data = self.workflow_case()
+            data["scan"]["flags"][key] = False
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError,"policy"):
+                tool.workflow(data,self.root,"preview")
+        self.assertFalse(self.root.exists())
+
+    def test_workflow_distinguishes_existing_and_new_scripts(self):
+        data = self.workflow_case()
+        path = next(iter(data["scope"]))
+        data["baseline"]["editor"] = data["scan"]["editor"]
+        with self.assertRaisesRegex(ValueError,"separate review"):
+            tool.workflow(data,self.root,"preview")
+        data["scope"][path] = "selected"
+        self.assertEqual(tool.workflow(data,self.root,"preview")["preview"]["selectedExisting"],[path])
+        data["scope"][path] = "task"
+        data["baseline"].update(editor={},shared={})
+        data["scan"]["shared"][path] = tool.sha(b"")
+        with self.assertRaisesRegex(ValueError,"Missing baseline"):
+            tool.workflow(data,self.root,"preview")
+        data["baseline"]["verifiedAbsent"] = [path]
+        self.assertEqual(tool.workflow(data,self.root,"preview")["metrics"]["scripts"],1)
+        data["scan"]["flags"]["IncludeNewFiles"] = False
+        with self.assertRaisesRegex(ValueError,"excluded"):
+            tool.workflow(data,self.root,"preview")
+
+    def test_context_delta_detects_removal_and_drift(self):
+        current = dict(schema=1,universe=101,place=202,environment="ALPHA",version="1.0.1",
+                       memory={"Architecture":{"text":"Updated"}},rules={},flags={})
+        raw = tool.encode(dict(current, memory={"Old":{}}, rules={"Rules":"Review"}))
+        delta = tool.context_delta(raw,current,101,202)
+        self.assertEqual(delta["changed"],dict(memory=["Architecture","Old"],rules=["Rules"],flags=[]))
+        with self.assertRaises(ValueError):
+            tool.context_delta(raw,dict(current,version="1.0.0"),101,202)
+
     def test_draft_rejects_oversized_release_before_commit(self):
         for field in ("summary", "details", "handover"):
             data = self.draft_case()
@@ -238,7 +380,7 @@ class SkillRobloxDevFlow(unittest.TestCase):
         tool.install(self.root)
         manifest = self.root / ".agents/skills/skill-roblox-devflow/manifest.json"
         receipt = self.root / ".skill-roblox-devflow/managed.json"
-        for version in ("2.0.0", "2.10.0"):
+        for version in ("2.0.0", "99.10.0"):
             data = json.loads(manifest.read_bytes())
             data["version"] = version
             manifest.write_bytes(tool.encode(data))
@@ -616,7 +758,7 @@ class SkillRobloxDevFlow(unittest.TestCase):
         request.update(verified=True,scopeDigest="a"*64,details='Bukti: "berhasil" \\n 🏁')
         paths = list((tool.ROOT / "studio-plugin/src").glob("*.luau"))
         scan = self.root.parent/"draft-scan.luau"
-        scan.write_text(tool.draft_scan(101,202),encoding="utf-8")
+        scan.write_text(tool.draft_scan(101,202,['ServerScriptService/Queue "試"']),encoding="utf-8")
         paths.append(scan)
         for name, data in (("record",request),("snapshot",None),("history",None)):
             path = self.root.parent / (name+".luau")

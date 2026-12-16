@@ -17,7 +17,8 @@ local ids = {GameId=signal(), PlaceId=signal()}
 local game = {Name="Place1", GameId=0, PlaceId=0}
 local requests = {}
 local checks,updatesSent = 0,0
-local remoteVersion = "2.10.0"
+local futureVersion = "99.10.0"
+local remoteVersion = futureVersion
 function game:JSONDecode()
     return {tag_name="v"..remoteVersion,body="Faster setup\nNew tools",
         assets={{name="skill-roblox-devflow-"..remoteVersion..".zip",digest="sha256:"..string.rep("c",64)}}}
@@ -28,8 +29,8 @@ function game:RequestAsync(request)
         return {Success=true,Body="release"}
     elseif request.Url:find("/v1/update") then
         updatesSent+=1
-        assert(request.Body=="2.10.0 "..string.rep("c",64).." global")
-        return {Success=true,StatusCode=200,Body="updated:2.10.0:0:"..string.rep("b",32)}
+        assert(request.Body==futureVersion.." "..string.rep("c",64).." global")
+        return {Success=true,StatusCode=200,Body="updated:"..futureVersion..":0:"..string.rep("b",32)}
     end
     table.insert(requests,request)
     if #requests==1 then error("Companion unavailable") end
@@ -194,19 +195,19 @@ local function visible(text)
     end
     return false
 end
-choose("Update available  ·  v2.10.0")
+choose("Update available  ·  v"..futureVersion)
 choose("View changelog")
 assert(visible("Faster setup\nNew tools"))
 choose("Back")
 choose("Skip this version")
-assert(settings.DevFlowSkip=="2.10.0")
+assert(settings.DevFlowSkip==futureVersion)
 choose("DevFlow updates")
 choose("Daily checks: On")
 assert(settings.DevFlowManualUpdates)
 remoteVersion="2.4.0"
 choose("Check now")
 assert(visible("You’re up to date") and updatesSent==0)
-remoteVersion="2.10.0"
+remoteVersion=futureVersion
 choose("Check now")
 if managed then
     local copies = #requests

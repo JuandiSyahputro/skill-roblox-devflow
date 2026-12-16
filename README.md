@@ -211,6 +211,8 @@ Wait for my approval before committing.
 
 ## Finish a development task
 
+DevFlow keeps a short review in chat. The agent can compare live project memory with your workspace, propose an architecture note for the team and report exactly what ran: **L1** static checks, **L2** simulation, **L3** Play, **L4** multiplayer, **L5** device checks. These labels are independent. If something stops mid-task, ask **“Check where my last operation stopped without retrying it.”** The [workflow runner](skills/skill-roblox-devflow/references/workflow.md#workflow-runner) distinguishes a pending commit, version record or save.
+
 After a successful change in a configured Studio place, your agent asks what to do in **agent chat**. It lists the changed Studio objects, test results, a message and a suggested version. For example:
 
 > Updated `ServerScriptService/Rewards` and `ServerScriptService/Main`. Reward tests passed.

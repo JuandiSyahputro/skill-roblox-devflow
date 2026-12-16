@@ -137,6 +137,34 @@ function Project.create(storage, universe, place, environment, adopt)
     return root
 end
 
+local function linkedEntry(root, version)
+    local link = unique(version, "SourceEntry")
+    local entry = link and link:IsA("ObjectValue") and link.Value
+    assert(entry and entry:IsA("StringValue") and entry.Name == version.Name
+        and entry.Value == version.Value and entry.Parent and entry.Parent.Parent == root.Changelog
+        and unique(entry.Parent, version.Name) == entry,
+        "Review broken changelog link: "..version.Name)
+    return entry
+end
+
+-- Only read the current release during a scoped scan. Older entries may predate structured notes.
+function Project.currentRecord(root, developer)
+    local number = root:GetAttribute("CurrentVersion")
+    local tip = unique(root.Versions, "v"..number)
+    if not tip then return nil end
+    local changes = unique(tip, "ChangeRecord")
+    if not changes then return nil end
+    local notes = unique(tip, "ReleaseNotes")
+    assert(tip:IsA("StringValue") and changes:IsA("StringValue") and notes and notes:IsA("StringValue"),
+        "Invalid current version notes")
+    local entry = linkedEntry(root, tip)
+    return {
+        version=number, base=tip:GetAttribute("BaseVersion"), scopeDigest=tip:GetAttribute("TaskDigest"),
+        versionApproval=tip:GetAttribute("VersionApproval"), title=tip:GetAttribute("Title"),
+        description=notes.Value, changes=changes.Value, linked=entry.Parent:GetAttribute("UserId")==developer,
+    }
+end
+
 -- Export history separately so routine device snapshots stay small.
 function Project.history(root, http)
     local entries = {}
@@ -145,12 +173,7 @@ function Project.history(root, http)
         local number = version.Name:match("^v(%d+%.%d+%.%d+)$")
         assert(number and version:IsA("StringValue") and not seen[number], "Ambiguous version history")
         seen[number] = true
-        local link = unique(version,"SourceEntry")
-        local entry = link and link.Value
-        assert(link and link:IsA("ObjectValue") and entry and entry:IsA("StringValue")
-            and entry.Name == version.Name and entry.Value == version.Value
-            and entry.Parent and entry.Parent.Parent == root.Changelog,
-            "Review broken changelog link: "..version.Name)
+        local entry = linkedEntry(root, version)
         local record = unique(version,"ChangeRecord")
         local item = {
             version=number, base=version:GetAttribute("BaseVersion"),
@@ -194,7 +217,7 @@ function Project.snapshot(root)
     end
     local latest = unique(root.Versions,"v"..result.version)
     if latest then
-        assert(latest.SourceEntry.Value.Value == latest.Value, "Invalid version link")
+        linkedEntry(root, latest)
         result.latest = latest.Value
     end
     return result
@@ -239,6 +262,14 @@ function Project.record(root, request, userId, username, utc)
         end
     end
     assert(request.previousHandover == root.Memory.Handover.Value, "Handover changed")
+    local architecture
+    if request.architectureNote ~= nil then
+        local prior, note = root.Memory.Architecture.Value, request.architectureNote
+        assert(not request.promotion and request.previousArchitecture == prior, "Architecture changed")
+        assert(type(note)=="string" and note:find("%S") and #note<=512 and not note:find("[\r\n]"), "Invalid architecture note")
+        architecture = if prior=="" then note else prior.."\n"..note
+        assert(#architecture<=16000, "Architecture too long")
+    end
     local nextVersion = if request.promotion then promotionVersion(root,request) else Project.bump(request.base,request.kind)
     local tag = "v"..nextVersion
     assert(not unique(root.Versions,tag), "Version already exists")
@@ -302,6 +333,7 @@ function Project.record(root, request, userId, username, utc)
     entry.Parent = author
     version.Parent = root.Versions
     root.Memory.Handover.Value = request.handover
+    if architecture then root.Memory.Architecture.Value = architecture end
     root:SetAttribute("CurrentVersion",nextVersion)
     assert(unique(root.Versions,tag).SourceEntry.Value == entry and entry.Value == version.Value)
     return {version=nextVersion,title=title,description=description,details=body,

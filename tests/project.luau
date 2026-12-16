@@ -55,11 +55,26 @@ assert(root.Configuration:GetAttribute("RequireVersionConfirmation")==true)
 assert(not pcall(Project.record,root,req,303,"Example","UTC"))
 req.scopeDigest,req.versionApproval = string.rep("a",64),string.rep("b",64)
 req.noteTopic,req.changeRecord,req.description = "Rewards",'[{"summary":"Added rewards"}]',"Added\n- Added rewards"
+root.Memory.Architecture.Value = "Existing team notes"
+req.previousArchitecture,req.architectureNote = "", "Queue owns countdown state."
+assert(not pcall(Project.record,root,req,303,"Example","UTC"))
+assert(root:GetAttribute("CurrentVersion")=="0.0.0" and #root.Versions:GetChildren()==0)
+req.previousArchitecture = "Existing team notes"
 local first = Project.record(root,req,303,"Example","UTC")
+assert(Project.snapshot(root).memory.Architecture.text=="Existing team notes\nQueue owns countdown state.")
+req.previousArchitecture,req.architectureNote = nil,nil
 assert(#first.title<=48 and first.autoSave and first.version=="0.1.0")
 assert(first.title=="[ALPHA] v0.1.0 Rewards @Example")
 assert(root.Versions["v0.1.0"]:GetAttribute("VersionApproval")==req.versionApproval)
 assert(root.Versions["v0.1.0"].ReleaseNotes.Value==first.description and first.description:find("@Example"))
+local current = Project.currentRecord(root,303)
+assert(current.linked and current.base=="0.0.0" and current.scopeDigest==req.scopeDigest)
+assert(not Project.currentRecord(root,304).linked)
+local entry = root.Versions["v0.1.0"].SourceEntry.Value
+entry.Name = "wrong-version"
+assert(not pcall(Project.currentRecord,root,303))
+assert(not pcall(Project.snapshot,root))
+entry.Name = "v0.1.0"
 local history = Project.history(root,{JSONDecode=function(_,json)
     assert(json==req.changeRecord)
     return {{summary="Added rewards"}}
