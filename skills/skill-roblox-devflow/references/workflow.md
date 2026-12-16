@@ -22,6 +22,12 @@ This is a read-only check. On a local `0/0` place report **Not applicable**. For
 4. **On, active:** require evidence the switch is on and the current collaborative session started with it enabled. If needed ask whether everyone left after the last change. **Unverified:** missing, ambiguous or conflicting evidence, including unknown restart status. A device acknowledgment, a wizard answer from a previous check, `AutoCommitScripts`, existing drafts or an empty Drafts panel are not proof.
 5. Unless active, stop draft-dependent edits and AutoCommit. Offer read-only inspection or device-only setup. For intentional Live Scripting, explain immediate sharing and obtain explicit consent for the shared edit; never describe it as a pending draft. Recheck after a session, account or target change and immediately before submitting approved drafts. Do not store this result in team configuration or snapshots.
 
+## Interrupted operation check
+
+For a recovery question, verify the Edit session, IDs and account first. Inspect only that developer's matching pending receipt and relevant live evidence. Compare the selected draft rows and shared/editor source for a commit, the linked release and approval for a record, or the save response and refreshed Version History for a save. A receipt phase indicates what to verify, not that the action succeeded. Missing receipts alone prove neither success nor failure.
+
+Report the last verified phase, the uncertain step and one next read-only check. Do not advance the helper, clear a receipt, replay a submission or write to Studio during diagnosis. If evidence conflicts, stop and explain the mismatch.
+
 ## Draft decision
 
 **Trigger:** Every Studio script-edit task, including follow-up prompts, and explicit requests to finish existing drafts. This is an agent-chat decision, not a prompt on each keystroke. Use the reviewed global installer. The Python helper checks evidence and issues one next operation; the agent must perform that operation through the selected Studio MCP session.
@@ -30,6 +36,7 @@ This is a read-only check. On a local `0/0` place report **Not applicable**. For
 2. **Scope:** Include only script changes from this task. A task draft remains task-owned across the reply choosing an option. For a request about an older draft, have the developer explicitly identify it by exact path or select it from the list. Review the entire shared → editor diff, author/ownership and tests anew. Mark it `selected`, display it as existing and obtain explicit approval including that path. Never sweep in other pending drafts. A general “enable AutoCommit” preference is not approval of an unseen diff.
 3. **Preview:** Run `python3 installer/setup.py draft --universe U --place P` with the following private JSON on stdin. No writes occur in preview. `release` is the ordinary record input below with `verified:false`; the helper computes `scopeDigest`. No raw scripts or secrets in the request.
 
+   - Show approved-scope candidates by exact path and origin, plus the count of other confirmed Drafts rows excluded. If the full list is unreadable, report unknown rather than zero and resolve scope before acting.
    - `studioId`, `placeVersion`, `flags`: exact selected MCP session ID, numeric Roblox place version and complete live configuration. Copy `developer`, `username` and `placeVersion` from the same `draft-scan` into `release`. `message`, `tests`, `testsPassed:true`: exact proposed message, actual verification and limitations.
    - `drafts`: array of `{path,before,after,origin}`. Use slash-separated paths, lower-case SHA-256 shared/editor hashes, `task` or `selected`. Use the empty string's SHA-256 for an existing blank script. `release` must contain the same verified target, developer, base version, handover and intended notes.
 4. **Ask in chat immediately after showing results**, preferably with the host choice interface. Present only eligible `actions`, plus **Review diff / Keep Draft / Change version**. Display message, tests, paths, version, notes and whether save is included. Use consistent choices:

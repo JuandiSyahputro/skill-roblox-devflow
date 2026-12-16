@@ -217,6 +217,23 @@ class SkillRobloxDevFlow(unittest.TestCase):
             tool.install(self.root)
         self.assertEqual(instructions.read_text(), "human changes")
 
+    def test_device_check_reports_missing_files_without_writing(self):
+        args = [sys.executable, "-B", str(tool.ROOT/"installer/setup.py"), "check",
+                "--home", str(self.root), "--universe", "101", "--place", "202"]
+        result = subprocess.run(args, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Workspace manifest missing", result.stderr)
+        self.assertFalse(self.root.exists())
+        workspace = self.root / "projects/101/places/202"
+        tool.install(workspace)
+        missing = workspace / ".agents/skills/skill-roblox-devflow/SKILL.md"
+        missing.unlink()
+        result = subprocess.run(args, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b".agents/skills/skill-roblox-devflow/SKILL.md", result.stderr)
+        self.assertNotIn(b"AGENTS.md", result.stderr)
+        self.assertFalse(missing.exists())
+
     def test_workspace_version_preflight(self):
         tool.install(self.root)
         manifest = self.root / ".agents/skills/skill-roblox-devflow/manifest.json"

@@ -104,12 +104,16 @@ Choose the row that matches what you see in Studio:
 | **New Baseplate** | Choose **Continue developing locally**. Save the place to a file, then send the wizard's prompt to your agent. Keep the workspace path it gives you. |
 | **Ready to put a local game on Roblox** | Choose **Create a cloud experience**. Follow Studio's publish steps yourself, then select **Check cloud IDs**. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
 | **Existing cloud place** | Check the experience and place IDs, then choose **Use this place**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
-| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check Drafts Mode**, then **Connect your agent**. Send the prompt. After your agent verifies the workspace, choose **Review setup** and finish. |
+| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check this device → Select prompt** and send it to your agent. Review workspace and session results separately. After workspace verification, choose **Done on this device**. |
 
 > [!TIP]
 > With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent's chat.
 
 The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
+
+Configured places open to **Project overview**. Already verified this workspace? Choose **Already checked — dismiss reminder**. This only hides the startup reminder for this account and place. Use **Check this device** again after changing computers or installations. Choose **Bahasa Indonesia** or **English** on the overview to switch the dashboard, device checks, recovery and release guidance.
+
+If a commit or save was interrupted, choose **Check an interrupted operation**. Send the read-only prompt to your agent before retrying. It compares local receipts with Studio and reports what was verified and what is still uncertain.
 
 <details>
 <summary>Which environment should I choose?</summary>
@@ -156,7 +160,7 @@ The wizard doesn't change the switch or remember your answer. The agent checks a
 
 ## Preview release notes
 
-In a configured cloud place, choose **Release tools → Release Manager → Preview release notes**. Copy the prompt to your agent, or ask:
+In a configured cloud place, choose **Project overview → Release Manager → Preview release notes**. Copy the prompt to your agent, or ask:
 
 ```text
 Generate an English title and description for all recorded ALPHA changes.
@@ -175,7 +179,7 @@ For new verified changes, DevFlow stores both fields in the project. Studio's MC
 
 Starting in **v2.4.0**, Environment Promotion and Release Manager ship together.
 
-Under **Release tools**, choose **Release Manager** to review recorded releases, inspect rollback guidance, or copy a comparison prompt. Open both configured places in separate Studio sessions and ask:
+Under **Project overview**, choose **Release Manager** to review recorded releases, inspect rollback guidance, or copy a comparison prompt. Open both configured places in separate Studio sessions and ask:
 
 ```text
 Preview ALPHA to BETA. Show the exact changes, contributors and version notes.
@@ -218,7 +222,7 @@ After a successful change in a configured Studio place, your agent asks what to 
 Choose **Review diff** to inspect the changes. **Keep Draft** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
 
 - **Studio:** After a script task the agent compares editor and shared text and checks the Drafts panel. Choose **AutoCommit + AutoVersioning** to share the reviewed scripts, verify them and record one release, **AutoCommit only** to stop after sharing, or **AutoVersioning after manual commit** to commit yourself first. The agent must carry out the choice or identify the blocked step. Production commits and saves remain manual.
-- **Existing drafts:** In **Release tools → Review script drafts**, send the prompt to your agent. Select the exact paths, review the full changes, then approve the action. A follow-up reply does not turn a reviewed task draft into an unrelated edit.
+- **Existing drafts:** In **Project overview → Review script drafts**, send the prompt to your agent. Select the exact paths, review the full changes, then approve the action. A follow-up reply does not turn a reviewed task draft into an unrelated edit.
 
 The agent follows the [Studio draft workflow](skills/skill-roblox-devflow/references/workflow.md#draft-decision) before editing. Refresh existing managed workspaces and start a new agent session after updating.
 

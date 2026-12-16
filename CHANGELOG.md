@@ -12,7 +12,14 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.8.1 — Optional companion (unreleased)
+## 2.9.0 — Developer Experience (unreleased)
+
+- Open configured places on Project overview. Check the workspace and draft readiness with one agent prompt. Dismiss reminders separately from session verification.
+- Identify files needing repair during read-only workspace checks. Inspect interrupted operations without repeating a commit or save.
+- Review promotion steps before transfer, including backup verification and separate script approvals.
+- Switch the overview, device checks, recovery and release guidance between English and Indonesian.
+
+## 2.8.1 — Optional companion
 
 - Select prompts for manual copying by default. Only **Copy with companion** and its retry contact the local clipboard service.
 - Managed installations can now request an update review through the agent directly from the update screen. **Install with companion** remains available for direct installation.

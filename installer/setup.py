@@ -20,7 +20,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.8.1"
+VERSION = "2.9.0"
 
 
 def default_home():
@@ -147,7 +147,9 @@ def install(root, verify=False, *, plan=None, source=ROOT, version=VERSION):
         status = ("Workspace manifest missing" if installed is None else
                   f"Outdated workspace v{installed}" if installed != VERSION else
                   f"Workspace v{installed} needs repair")
-        raise ValueError(f"{status}; installer v{VERSION}; {len(pending)} managed files need installation or repair")
+        affected = "\n".join(f"  {path.relative_to(root).as_posix()}" for path, _, _ in pending)
+        raise ValueError(f"{status}; installer v{VERSION}; {len(pending)} managed files need installation or repair."
+                         f"\nReview before running install with the same IDs and workspace location:\n{affected}")
     if plan is not None:
         plan.extend((path, old, content) for path, content, old in pending)
         return len(pending)
