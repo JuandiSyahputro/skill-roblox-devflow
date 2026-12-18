@@ -15,7 +15,8 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
     if ([DevFlowAccess]::Elevated($PID) -isnot [bool]) { throw 'Cannot query own elevation.' }
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     foreach ($pattern in @([System.Windows.Automation.WindowPattern]::Pattern,
-        [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.ValuePattern]::Pattern)) {
+        [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.ValuePattern]::Pattern,
+        [System.Windows.Automation.ExpandCollapsePattern]::Pattern)) {
         if ($null -eq $pattern) { throw 'Missing UI Automation pattern.' }
     }
     'PASS Windows UI Automation assemblies'
@@ -23,7 +24,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 # Load decision functions only. Do not run the helper entry point.
 $functions = $ast.EndBlock.Statements | Where-Object {
     $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-        $_.Name -in 'Invoke-ApprovedCommit','Select-Studio','Test-DesktopAccess','Complete-Copy'
+        $_.Name -in 'Invoke-ApprovedCommit','Select-Studio','Test-DesktopAccess','Complete-Copy','Select-LocalStudio','Get-ExperienceAction'
 }
 foreach ($fn in $functions) { . ([scriptblock]::Create($fn.Extent.Text)) }
 
@@ -49,6 +50,26 @@ Expect-Block { Select-Studio @() 1 0 } 'No Roblox Studio'
 Expect-Block { Test-DesktopAccess $false $false $false } 'Use an interactive'
 Expect-Block { Test-DesktopAccess $true $false $true } 'Elevation mismatch'
 Expect-Block { Test-DesktopAccess $true $true $false } 'Elevation mismatch'
+
+$title = 'Harbor & Hill.rbxl'
+$caption = "$title - Roblox Studio"
+$localWindow = [pscustomobject]@{Id=21; SessionId=1; MainWindowTitle=$caption}
+$remoteWindow = [pscustomobject]@{Id=22; SessionId=2; MainWindowTitle=$caption}
+if ((Select-LocalStudio @($localWindow,$remoteWindow) 1 $title) -ne 21) { throw 'Wrong local window.' }
+Expect-Block { Select-LocalStudio @($localWindow,$localWindow) 1 $title } 'Cannot identify'
+Expect-Block { Select-LocalStudio @($remoteWindow) 1 $title } 'Cannot identify'
+Expect-Block { Select-LocalStudio @($localWindow) 1 '../Harbor.rbxl' } 'Invalid local'
+$cloud = [pscustomobject]@{Current=@{Name='Save to Roblox';IsEnabled=$true}}
+$disk = [pscustomobject]@{Current=@{Name='Save to File'}}
+$publish = [pscustomobject]@{Current=@{Name='Publish to Roblox';IsEnabled=$true}}
+if ((Get-ExperienceAction @($disk,$publish,$cloud) $caption $title) -ne $cloud) { throw 'Wrong save action.' }
+'PASS Save Experience window and menu selection'
+Expect-Block { Get-ExperienceAction @($cloud,$disk) 'Other - Roblox Studio' $title } 'Check the local'
+Expect-Block { Get-ExperienceAction @($cloud,$cloud,$disk) $caption $title } 'Check the local'
+Expect-Block { Get-ExperienceAction @($publish,$disk) $caption $title } 'Check the local'
+Expect-Block { Get-ExperienceAction @($cloud) $caption $title } 'Check the local'
+$cloud.Current.IsEnabled=$false
+Expect-Block { Get-ExperienceAction @($cloud,$disk) $caption $title } 'Check the local'
 
 function Request-DialogFocus($Dialog) {
     $script:activations++

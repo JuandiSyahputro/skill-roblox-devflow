@@ -116,7 +116,36 @@ function downloadCopy(app, original, title, filename, focused, tick) {
     return "COPY REQUESTED: " + filename
 }
 
+function experienceMenu(name) {
+    const studios = ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.Roblox.RobloxStudio"))
+    const active = studios.filter(studio => studio.active)
+    requireValue(active.length === 1 && name && !/[\/\r\n]/.test(name), "Focus the local Studio place")
+    const app = $.AXUIElementCreateApplication(active[0].processIdentifier)
+    function target() {
+        requireValue(enabled(app,"AXFrontmost"), "Studio lost focus")
+        const windows = read(app,"AXWindows"), found = []
+        for (let i=0; i<$.CFArrayGetCount(windows); i++) {
+            const win = $.CFArrayGetValueAtIndex(windows,i)
+            requireValue(!enabled(win,"AXModal"), "Resolve the open dialog first")
+            const title = read(win,"AXTitle",true)
+            if (title && ObjC.castRefToObject(title).js.split("/").pop() === name+" - Roblox Studio") found.push(win)
+        }
+        requireValue(found.length===1, "Wrong local place window")
+        const file = uniqueControl(children(read(app,"AXMenuBar")),"AXTitle","File")
+        const menu = children(uniqueControl(children(file),"AXRole","AXMenu"))
+        uniqueControl(menu,"AXTitle","Save to File")
+        const item = uniqueControl(menu,"AXTitle","Save to Roblox")
+        requireValue(enabled(item,"AXEnabled"), "Save to Roblox unavailable")
+        return [found[0],item]
+    }
+    const first = target(), last = target()
+    requireValue(first.every((v,i)=>$.CFEqual(v,last[i])), "Studio changed")
+    requireValue($.AXUIElementPerformAction(last[1],$("AXPress"))===0, "Inspect Studio; do not retry")
+    return "DIALOG REQUESTED"
+}
+
 function run(args) {
+    if (args[0]==="experience" && args.length===2) return experienceMenu(args[1])
     const mode = args[0], pid = Number(args[1]), message = args[2]
     requireValue(/^[1-9]\d{0,9}$/.test(args[1]) && pid <= 2147483647 &&
         ((mode === "backup" && args.length === 4 && /^.+ - Roblox Studio$/.test(message) &&

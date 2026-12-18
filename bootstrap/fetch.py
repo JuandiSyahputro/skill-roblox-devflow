@@ -40,7 +40,7 @@ def latest(repo):
     return slug, tag, name, checksum
 
 
-def fetch(repo, destination, expected=None, approved_tag=None):
+def verified_zip(repo, expected=None, approved_tag=None):
     slug, tag, name, checksum = latest(repo)
     if approved_tag and (tag != approved_tag or checksum != "sha256:" + expected):
         raise ValueError("Release changed. Check again before updating.")
@@ -50,6 +50,16 @@ def fetch(repo, destination, expected=None, approved_tag=None):
     digest = hashlib.sha256(data).hexdigest()
     if (expected and digest != expected.lower()) or (checksum and checksum != "sha256:" + digest):
         raise ValueError("Release checksum mismatch")
+    return tag, name, digest, data
+
+
+def fetch(repo, destination, expected=None, approved_tag=None):
+    tag, _, digest, data = verified_zip(repo, expected, approved_tag)
+    extract_release(data, destination)
+    return {"tag": tag, "sha256": digest, "review": str(destination)}
+
+
+def extract_release(data, destination):
     with ZipFile(io.BytesIO(data)) as archive:
         infos = archive.infolist()
         if len(infos) > 100 or sum(i.file_size for i in infos) > LIMIT:
@@ -70,7 +80,6 @@ def fetch(repo, destination, expected=None, approved_tag=None):
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("xb") as out:
                 out.write(archive.read(info))
-    return {"tag": tag, "sha256": digest, "review": str(destination)}
 
 
 if __name__ == "__main__":

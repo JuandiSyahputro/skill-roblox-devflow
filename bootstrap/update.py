@@ -62,14 +62,44 @@ def apply_release(home, source, version, base):
         return len(roots)
 
 
-def update(home, version, digest, base):
+def validate_request(home, version, digest):
     if device.semver(version) <= device.semver(installed(home)):
         raise ValueError("This version is already installed or newer.")
     if not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("Missing GitHub SHA-256. Review the release manually.")
+
+
+def download_only(home, version, digest):
+    validate_request(home, version, digest)
+    _, name, _, data = fetch.verified_zip(REPO, digest, "v" + version)
+    target = device.check_path(home / "Downloads" / name)
+    target.parent.mkdir(exist_ok=True)
+    if not target.exists():
+        with target.open("xb") as out:
+            out.write(data)
+    if not target.is_file() or target.stat().st_size != len(data) or device.read(target) != data:
+        raise ValueError("Check the existing file in Downloads. No files were replaced.")
+
+
+def update(home, version, digest, base, *, downloaded=False):
+    validate_request(home, version, digest)
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "release"
-        fetch.fetch(REPO, source, digest, "v" + version)
+        if downloaded:
+            # The plugin supplies neither a path nor an extraction destination.
+            _, tag, name, checksum = fetch.latest(REPO)
+            if tag != "v" + version or checksum != "sha256:" + digest:
+                raise ValueError("Release changed. Check again before updating.")
+            path = device.check_path(home / "Downloads" / name)
+            if not path.is_file():
+                raise ValueError("Missing downloaded release.")
+            with path.open("rb") as archive:
+                data = archive.read(fetch.LIMIT + 1)
+            if len(data) > fetch.LIMIT or device.sha(data) != digest:
+                raise ValueError("Downloaded release checksum mismatch.")
+            fetch.extract_release(data, source)
+        else:
+            fetch.fetch(REPO, source, digest, "v" + version)
         return apply_release(home, source, version, base)
 
 

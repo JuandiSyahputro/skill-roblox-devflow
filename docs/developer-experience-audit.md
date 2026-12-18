@@ -25,7 +25,11 @@ Baseline: v2.8.1, macOS. The live wizard showed **Device setup** and **Drafts Mo
 
 The counts below are walkthroughs of the shipped screens and agent instructions, not timings, user averages or a Windows usability study. Count one button activation (mouse or keyboard) as one wizard action, starting on the relevant home screen. A handoff means sending a prompt from Studio to chat. With manual copying, each handoff adds Copy, switch to chat, Paste and Send; returning to the wizard adds another switch. **Select prompt** is already counted. Exclude scrolling, focus movement, opening the toolbar, permissions, retries and agent-operated checks. Approval counts are separate from wizard actions.
 
-## Current journeys
+## v2.13.0 candidate updates
+
+**AutoCommit & AutoSave → Select combined prompt** takes two wizard actions and one chat handoff. Individual prompts follow on the same page. Approval is separate. **Check this device** lists the requirements above the workspace prompt. **Team Create** reads the two Studio settings through the optional collaboration companion. Draft readiness is still verified separately before edits. The baseline and proposed layout below describe the earlier design.
+
+## v2.8.1 baseline journeys
 
 | Developer and goal | Wizard actions | Chat handoffs | Other work or interruption |
 |---|---:|---:|---|
