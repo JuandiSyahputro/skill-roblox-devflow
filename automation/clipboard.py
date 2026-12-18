@@ -403,6 +403,23 @@ class Collaboration:
         return dict(team=states[0],drafts=states[1])
 
 
+def copy_prompt(text):
+    """Write plain text via stdin only. Never inspect the current clipboard."""
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/pbcopy"], input=text.encode("utf-8"), timeout=4,
+                       env={**os.environ, "LC_ALL": "en_US.UTF-8"}, check=True, capture_output=True)
+    elif sys.platform == "win32":
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        command = ("$ErrorActionPreference='Stop'; "
+                   "$bytes=[Convert]::FromBase64String([Console]::In.ReadToEnd()); "
+                   "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString($bytes))")
+        subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-STA", "-Command", command],
+                       input=base64.b64encode(text.encode("utf-8")), timeout=5,
+                       check=True, capture_output=True)
+    else:
+        raise OSError("Manual copy required.")
+
+
 class UpdateHandler(BaseHTTPRequestHandler):
     timeout = 4
 
@@ -414,7 +431,7 @@ class UpdateHandler(BaseHTTPRequestHandler):
         picker = getattr(self.server, "picker", None)
         port = self.server.server_port
         collaboration = getattr(self.server,"collaboration",None)
-        if (self.path != ("/v1/collaboration" if collaboration else "/v1/places" if picker else "/v1/update")
+        if (self.path not in ("/v1/copy", "/v1/collaboration" if collaboration else "/v1/places" if picker else "/v1/update")
                 or self.headers.get_all("Host") not in ([f"localhost:{port}"], [f"127.0.0.1:{port}"])
                 or "Origin" in self.headers or "Transfer-Encoding" in self.headers
                 or not secrets.compare_digest(self.headers.get("X-DevFlow-Key", "").encode(), key[:32].encode())):
@@ -430,6 +447,8 @@ class UpdateHandler(BaseHTTPRequestHandler):
             text = raw.decode("utf-8")
             if len(raw) != size or not text.isprintable():
                 raise ValueError
+            if self.path == "/v1/copy":
+                return self.copy_request(text, key[32:])
             if collaboration:
                 try:
                     with studio_connection() as call:
@@ -439,6 +458,16 @@ class UpdateHandler(BaseHTTPRequestHandler):
                 return self.reply(result,key[32:])
             if picker:
                 user, ticket, marker = text.split(" ")
+                if ticket == "connect" and marker == "-":
+                    positive(int(user))
+                    session = hasattr(self.server, "expires")
+                    if session:
+                        self.server.expires = time.monotonic() + 60
+                        self.server.connected = True
+                    return self.reply(dict(places=True, session=session),key[32:])
+                if hasattr(self.server, "expires") and (
+                        not self.server.connected or time.monotonic() >= self.server.expires):
+                    raise ValueError
                 if not re.fullmatch("owners|save|[0-9a-f]{32}", ticket) or not re.fullmatch("-|[0-9a-f]{32}",marker):
                     raise ValueError
                 return self.places(picker,positive(int(user)),ticket,marker,key[32:])
@@ -464,6 +493,25 @@ class UpdateHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write((result + key[32:]).encode())
+
+    def copy_request(self, text, proof):
+        # One short-lived ticket per click. A clipboard request never authorizes a place operation.
+        now = time.monotonic()
+        if text == "prepare":
+            ticket = secrets.token_hex(16)
+            self.server.pending_copy = (ticket, now + 5)
+            return self.reply(dict(ticket=ticket), proof)
+        ticket, _, prompt = text.partition(" ")
+        expected, expires = getattr(self.server, "pending_copy", ("", 0))
+        if (now >= expires or not secrets.compare_digest(ticket.encode(), expected.encode())
+                or not prompt.startswith(("Load skill-roblox-devflow. ", "Muat skill-roblox-devflow. "))):
+            return self.send_error(403)
+        del self.server.pending_copy
+        try:
+            copy_prompt(prompt)
+        except (OSError, KeyError, subprocess.SubprocessError):
+            return self.reply(dict(copied=False), proof)
+        self.reply(dict(copied=True), proof)
 
     def places(self, picker, user, ticket, marker, proof):
         try:
@@ -491,13 +539,98 @@ class UpdateHandler(BaseHTTPRequestHandler):
             pass  # Successfully closing the source also closes its plugin request.
 
 
+def serve_session(server, initial_timeout=180):
+    # Wait for an explicit connection, then require a live, opted-in plugin.
+    server.connected = False
+    server.expires = time.monotonic() + initial_timeout
+    server.timeout = 1
+    while time.monotonic() < server.expires:
+        server.handle_request()
+
+
+LABEL = "com.skill-roblox-devflow.places"
+ON_DEMAND = ("127.0.0.1", 48764)
+
+
+def configure_launcher(enable, state):
+    import plistlib
+
+    if sys.platform != "darwin":
+        raise ValueError("On-demand startup requires macOS.")
+    helper = Path(__file__).resolve()
+    if state["files"].get(str(helper)) != update.device.sha(helper.read_bytes()):
+        raise ValueError("Run this command from the verified installed skill folder.")
+    path = update.device.check_path(Path.home() / "Library/LaunchAgents" / (LABEL + ".plist"))
+    domain = f"gui/{os.getuid()}"
+    config = plistlib.dumps(dict(
+        Label=LABEL, ProgramArguments=[sys.executable, "-B", str(helper), "--activated"],
+        Sockets=dict(Places=dict(SockFamily="IPv4", SockType="stream",
+                                 SockNodeName=ON_DEMAND[0], SockServiceName=ON_DEMAND[1]))))
+    previous = update.device.read(path)
+    if previous is not None and previous != config:
+        raise ValueError(f"Launcher differs; inspect {path} before changing it.")
+    def loaded():
+        return subprocess.run(["/bin/launchctl", "print", domain+"/"+LABEL],
+                              capture_output=True).returncode == 0
+    if previous is None and loaded():
+        raise ValueError("A different launcher is already registered.")
+    if enable:
+        if previous is None:
+            update.device.write(path, config, None)
+        if not loaded() and subprocess.run(["/bin/launchctl","bootstrap",domain,str(path)]).returncode:
+            if previous is None and update.device.read(path)==config:
+                path.unlink()
+            raise ValueError("Could not register the DevFlow launcher.")
+    elif previous is not None:
+        if loaded() and subprocess.run(["/bin/launchctl","bootout",domain,str(path)]).returncode:
+            raise ValueError("Could not stop the DevFlow launcher.")
+        if update.device.read(path)==config:
+            path.unlink()
+    print("On-demand places:", "enabled" if enable else "disabled", path)
+
+
+def activated_places(key):
+    import ctypes
+    import socket
+
+    lib = ctypes.CDLL(None)
+    fds = ctypes.POINTER(ctypes.c_int)()
+    count = ctypes.c_size_t()
+    result = lib.launch_activate_socket(b"Places",ctypes.byref(fds),ctypes.byref(count))
+    if result:
+        raise OSError(result, os.strerror(result))
+    try:
+        if count.value != 1:
+            raise ValueError("Expected a single loopback socket.")
+        listener = socket.socket(fileno=fds[0])
+    finally:
+        lib.free.restype = None
+        lib.free(fds)
+    with listener, HTTPServer(ON_DEMAND, UpdateHandler, bind_and_activate=False) as server:
+        if listener.getsockname() != ON_DEMAND:
+            raise ValueError("Unexpected launcher address.")
+        server.socket.close()
+        server.socket = listener
+        server.server_name,server.server_port = ON_DEMAND
+        server.pairing = key
+        server.picker = PlacePicker()
+        serve_session(server, initial_timeout=10)
+
+
 def main():
     receipt = Path.home() / ".skill-roblox-devflow/installation.json"
-    key = json.loads(receipt.read_bytes()).get("clipboardKey")
+    state = json.loads(receipt.read_bytes())
+    key = state.get("clipboardKey")
+    if sys.argv[1:] == ["--disable-on-demand"]:
+        return configure_launcher(False,state)
     if not key or not re.fullmatch("[0-9a-f]{64}", key):
         raise ValueError("Install or update the managed DevFlow plugin first.")
-    if sys.argv[1:] not in ([],["--places"],["--collaboration"]):
-        raise ValueError("Use --places, --collaboration or no options for updates.")
+    if sys.argv[1:] == ["--enable-on-demand"]:
+        return configure_launcher(True,state)
+    if sys.argv[1:] == ["--activated"] and sys.platform=="darwin":
+        return activated_places(key)
+    if sys.argv[1:] not in ([],["--places"],["--places-session"],["--collaboration"]):
+        raise ValueError("Use --places-session, --places, --collaboration or no options for updates.")
     with HTTPServer(("127.0.0.1", 48763), UpdateHandler) as server:
         server.pairing = key
         if sys.argv[1:]==["--collaboration"]:
@@ -509,6 +642,9 @@ def main():
             print("Collaboration enabled. DevFlow switches can save Studio settings.",flush=True)
         elif sys.argv[1:]:
             server.picker = PlacePicker()
+            if sys.argv[1:] == ["--places-session"]:
+                print("Select Enable companion in DevFlow within 3 minutes. Ctrl+C to stop.", flush=True)
+                return serve_session(server)
             print("Place picker enabled. Keep one other Studio window at the Start Page.",flush=True)
         print("DevFlow companion ready on 127.0.0.1:48763. Press Ctrl+C to stop.", flush=True)
         server.serve_forever()

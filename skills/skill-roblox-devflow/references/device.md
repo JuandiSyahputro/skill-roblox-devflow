@@ -16,6 +16,10 @@ After workspace verification, **Done on this device** or **Already checked — d
 
 From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 bootstrap/update.py --check` to compare the installation with the official stable release. On Windows use `py -3`. For an approved upgrade, run without `--check` and confirm the version and scope. Use `--global-only` unless the developer wants all default managed workspaces refreshed too. Custom locations require separate workspace preflight. Only direct installation from Studio needs the companion. Restart Studio and the agent after verification, plus the companion if in use.
 
+## Local companion setup
+
+On the local welcome screen choose **Enable companion**. This opens workspace selection directly after pairing. For one-click macOS startup, with developer consent run `python3 automation/clipboard.py --enable-on-demand` from the verified installed skill folder. This registers a per-user LaunchAgent on localhost:48764. Remove it with `--disable-on-demand` before uninstalling. For manual startup use `python3 automation/clipboard.py --places-session` (`py -3 automation\clipboard.py --places-session` on Windows) and retry within three minutes on localhost:48763. Never expose the pairing key. The session expires about one minute after the last connected local place stops renewing. Manual `--places` needs Ctrl+C. **Continue without companion** keeps manual Studio workflows available.
+
 ## Workspace preflight
 
 From the reviewed **user-level installation** or current release checkout, use `python3 installer/setup.py context --universe U --place P --developer D --input SNAPSHOT` when a fresh snapshot and verified account are available. This includes managed-file verification and scoped receipt status. Otherwise use `python3 installer/setup.py check --universe U --place P`. Use `--home` for custom roots. If only a workspace copy is available, report its version and that freshness is unknown. Do not use the game's `CurrentVersion` as the tool version.
@@ -40,7 +44,7 @@ Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` wi
 
 ## Prompt selection and optional update companion
 
-Use **Select prompt** and ⌘C or Ctrl+C in both plugins. **Download Now → Install Now** uses the paired helper in update mode. Verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root for the update. Ctrl+C stops it. Never print or share the pairing key.
+Use **Copy** below the desired prompt. Wait for **Copied!** or click the prompt and press ⌘C or Ctrl+C for manual copy. **Download Now → Install Now** uses the paired helper in update mode. Verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root for the update. Ctrl+C stops it. Never print or share the pairing key.
 
 ## Read-only permission diagnostics
 

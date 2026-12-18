@@ -107,6 +107,8 @@ def apply(changes, state_dir):
 def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False, confirm=False,
            *, source=ROOT, version=device.VERSION, plan=None):
     state_dir = device.check_path(home / ".skill-roblox-devflow")
+    if command=="uninstall" and (home / "Library/LaunchAgents/com.skill-roblox-devflow.places.plist").exists():
+        raise ValueError("Run python3 automation/clipboard.py --disable-on-demand from the installed skill folder before uninstalling.")
     receipt = state_dir / "installation.json"
     previous = device.read(receipt)
     legacy = home / ".roblox-devflow/installation.json"

@@ -316,6 +316,28 @@ for line in sys.stdin:
                 clipboard.request_save_menu(title)
             self.assertEqual(run.call_count,2)
 
+    def test_clipboard_adapters_keep_prompt_out_of_command(self):
+        text = "Muat skill-roblox-devflow. Tinjau ‘A’ — $contoh"
+        with patch.object(clipboard.subprocess,"run") as run:
+            with patch.object(sys,"platform","darwin"):
+                clipboard.copy_prompt(text)
+            self.assertEqual(run.call_args.args[0], ["/usr/bin/pbcopy"])
+            self.assertEqual(run.call_args.kwargs["input"],text.encode())
+            with patch.object(sys,"platform","win32"), patch.dict(os.environ,SystemRoot="Windows"):
+                clipboard.copy_prompt(text)
+            self.assertNotIn(text," ".join(run.call_args.args[0]))
+            self.assertEqual(clipboard.base64.b64decode(run.call_args.kwargs["input"]),text.encode())
+            self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_session_exits_after_last_renewal(self):
+        with clipboard.HTTPServer(("127.0.0.1",0),clipboard.UpdateHandler) as server:
+            def renew():
+                server.expires = time.monotonic()+60
+            with patch.object(clipboard.time,"monotonic",side_effect=[0,1,10,65,66,126]), \
+                    patch.object(server,"handle_request",side_effect=renew) as request:
+                clipboard.serve_session(server)
+                self.assertEqual(request.call_count,2)
+
     def test_picker_reconnecting_window(self):
         pending = {"studios": [{"id": "local"}]}
         ready = {"studios": [{"id": "local", "mode": "Edit"}]}
@@ -557,12 +579,39 @@ for line in sys.stdin:
             path = "/v1/places"
             self.assertEqual(post("12 owners -", path)[0],403)
             server.picker = clipboard.PlacePicker()
+            prompt = "Muat skill-roblox-devflow. Periksa proyek — jangan simpan."
+            with patch.object(clipboard,"copy_prompt") as copy:
+                self.assertEqual(post("prepare","/v1/copy",Origin="https://example.com")[0],403)
+                self.assertEqual(post("prepare","/v1/copy",**{"X-DevFlow-Key":"wrong"})[0],403)
+                ready = json.loads(post("prepare","/v1/copy")[1])
+                self.assertEqual(ready["proof"],"b"*32)
+                body = ready["ticket"]+" "+prompt
+                self.assertEqual(post(body+"\nextra","/v1/copy")[0],400)
+                self.assertEqual(post(ready["ticket"]+" unrelated","/v1/copy")[0],403)
+                copy.assert_not_called()
+                self.assertTrue(json.loads(post(body,"/v1/copy")[1])["copied"])
+                self.assertEqual(post(body,"/v1/copy")[0],403)
+                copy.assert_called_once_with(prompt)
+                copy.side_effect=OSError()
+                ticket=json.loads(post("prepare","/v1/copy")[1])["ticket"]
+                self.assertFalse(json.loads(post(ticket+" "+prompt,"/v1/copy")[1])["copied"])
             self.assertEqual(post()[0],403)
             self.assertEqual(post("12 owners -",path,Origin="https://example.com")[0],403)
             self.assertEqual(post("12 owners -",path,Host="example.com")[0],403)
             self.assertEqual(post("12 owners -",path,Host="localhost:1")[0],403)
             self.assertEqual(post("12 owners -",path,**{"X-DevFlow-Key":"invalid"})[0],403)
             self.assertEqual(post("12 12345 -",path)[0],400)
+            server.connected = False
+            server.expires = time.monotonic()+180
+            self.assertEqual(post("12 owners -",path)[0],400)
+            self.assertEqual(post("12 connect -",path,**{"X-DevFlow-Key":"invalid"})[0],403)
+            self.assertFalse(server.connected)
+            with patch.object(clipboard,"studio_call") as studio:
+                self.assertEqual(json.loads(post("12 connect -",path)[1]),
+                                 dict(places=True,session=True,proof="b"*32))
+                studio.assert_not_called()
+            self.assertTrue(server.connected)
+            self.assertLessEqual(server.expires,time.monotonic()+60)
             action = (12,"catalog","open",17,18,19)
             ticket = server.picker.offer(action)
             marker = "e"*32
