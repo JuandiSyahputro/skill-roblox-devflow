@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import secrets
+import subprocess
 import sys
 from xml.etree import ElementTree as ET
 
@@ -23,6 +24,7 @@ HOST_MARKERS = {
 MODEL = "SkillRobloxDevFlow.rbxmx"
 WINDOWS_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WINDOWS_LAUNCHER = "Skill Roblox DevFlow"
+WINDOWS_PERSONALIZE = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
 
 def windows_launcher():
@@ -53,7 +55,29 @@ def plugin_dir(home, system, env):
     return None
 
 
-def model(clipboard_key=None, source_root=ROOT):
+def system_appearance():
+    """Read only the app theme. Unavailable preferences fall back to Studio."""
+    try:
+        if sys.platform == "darwin":
+            result = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"],
+                                    capture_output=True, timeout=1)
+            if result.returncode == 0:
+                return {b"Dark": "dark", b"Light": "light"}.get(result.stdout.strip())
+            # macOS removes this preference in light mode.
+            if b"does not exist" in result.stderr:
+                return "light"
+        elif sys.platform == "win32":
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_PERSONALIZE) as prefs:
+                value, kind = winreg.QueryValueEx(prefs, "AppsUseLightTheme")
+                if kind == winreg.REG_DWORD:
+                    return {0: "dark", 1: "light"}.get(value)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def model(clipboard_key=None, source_root=ROOT, appearance=None):
     # Shared by the device installer and the unpaired standalone release.
     tree = ET.Element("roblox", version="4")
     parent = tree
@@ -71,6 +95,8 @@ def model(clipboard_key=None, source_root=ROOT):
             if len(clipboard_key) != 64 or any(c not in "0123456789abcdef" for c in clipboard_key):
                 raise ValueError("Invalid local clipboard pairing")
             source = source.replace('local clipboardKey = ""', f'local clipboardKey = "{clipboard_key}"', 1)
+            if appearance in ("dark", "light"):
+                source = source.replace('local initialAppearance = ""', f'local initialAppearance = "{appearance}"', 1)
         ET.SubElement(props, "string", name="Source").text = source
         parent = item
     return ET.tostring(tree, encoding="utf-8")
@@ -183,6 +209,7 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
             notices.append("Plugin not installed. Open Studio's Plugins Folder and rerun install --plugins PATH.")
             plugins = None
     clipboard_key = None
+    initial_appearance = state.get("initialAppearance")
     if plugins:
         if not plugins.is_absolute() or (not plugins.is_dir() and command != "uninstall"):
             raise ValueError("Specify an existing Studio Plugins folder")
@@ -191,7 +218,10 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
                 raise ValueError(f"Another plugin exists: {plugins / name}. Avoid loading two copies.")
         # Only the installed plugin and its private receipt share this pairing.
         clipboard_key = state.get("clipboardKey") or secrets.token_hex(32)
-        targets[plugins / MODEL] = model(clipboard_key, source)
+        # Verify against the installed bytes, even after the OS changes appearance.
+        if command in ("install", "update", "migrate-v1") and initial_appearance is None:
+            initial_appearance = system_appearance()
+        targets[plugins / MODEL] = model(clipboard_key, source, initial_appearance)
         old_plugin = plugins / "RobloxDevFlow.rbxmx"
         if not migrating and old_plugin.exists() and command != "uninstall":
             raise ValueError(f"Review the legacy plugin: {old_plugin}")
@@ -231,6 +261,9 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
         "version": version, "roots": sorted(roots), "files": hashes,
         "plugins": str(plugins) if plugins else None,
         "clipboardKey": clipboard_key,
+        # Older updaters can install current sources without this optional field.
+        **({"initialAppearance": initial_appearance}
+           if initial_appearance is not None or "initialAppearance" in state else {}),
     })
     if previous != new:
         changes.append((receipt, previous, new))

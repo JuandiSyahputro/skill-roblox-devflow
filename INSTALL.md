@@ -142,7 +142,11 @@ py -3 automation\clipboard.py --enable-on-demand
 
 For Claude Code, replace `.agents` with `.claude`. Use a Python installation with `pythonw.exe` beside `python.exe`. The command starts the launcher now and adds **Skill Roblox DevFlow** to the current user's Startup apps (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). The launcher reserves `127.0.0.1:48764` at sign-in. It waits for requests and shares one worker across Studio windows. Only the worker exits after inactivity.
 
-In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, Python is unavailable, the command exceeds the Windows path limit, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
+In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, `pythonw.exe` is unavailable, the quoted startup command exceeds 260 characters, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
+
+DevFlow follows the Windows **app** color mode until you select **Light** or **Dark**. If the preference is unavailable, Studio supplies the theme. After an upgrade, reopen Studio and restart any manually running helpers. Check **Companion: Active** and the status above **Copy**. Press **Ctrl+C** on the selected prompt if automatic copying fails.
+
+For one-click updates, use the on-demand launcher on 48764 and run `py -3 automation\clipboard.py` from the installed skill directory on 48763. Manual `--places-session` and `--places` occupy the update port; use **Download from GitHub** in that mode. Project rules have a separate [review and rollback](docs/configuration.md#shared-rules).
 
 To remove the launcher before uninstalling, run this from the same installed folder with the same Python interpreter:
 

@@ -9,17 +9,45 @@ local toolbar = plugin:CreateToolbar("Skill Roblox DevFlow")
 local toggle = toolbar:CreateButton("SkillRobloxDevFlowSetup", "Open project and device setup", "", "Skill Roblox DevFlow")
 toggle.ClickableWhenViewportHidden = true
 local widget = plugin:CreateDockWidgetPluginGuiAsync("SkillRobloxDevFlowSetupV2",
-    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,true,456,604,310,300))
+    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float,false,true,480,650,310,300))
 widget.Title = "Skill Roblox DevFlow"
-local colors = {
-    canvas=Color3.fromHex("101822"), surface=Color3.fromHex("1B2939"), button=Color3.fromHex("26394E"),
-    text=Color3.fromHex("F2F6FC"), muted=Color3.fromHex("B6C6D9"), mint=Color3.fromHex("68E1C3"),
-    ink=Color3.fromHex("0B2825"), focus=Color3.fromHex("FFE1A0"), warning=Color3.fromHex("FFD18B"),
+local light = {
+    canvas=Color3.fromHex("F1F4F8"), surface=Color3.fromHex("FFFFFF"),
+    text=Color3.fromHex("233146"), muted=Color3.fromHex("536379"), mint=Color3.fromHex("256851"),
+    ink=Color3.fromHex("FCFDFF"), focus=Color3.fromHex("A95311"), warning=Color3.fromHex("855B22"),
+    accent=Color3.fromHex("43679A"), rule=Color3.fromHex("D7DFE9"), caution=Color3.fromHex("FAEFDB"),
+    hover=Color3.fromHex("E4EBF5"), highlight=Color3.fromHex("305687"), primary=Color3.fromHex("39629C"),
+    checking=Color3.fromHex("80551E"), error=Color3.fromHex("A2414C"), field=Color3.fromHex("E9EEF5"),
 }
+local dark = {
+    canvas=Color3.fromHex("1E2126"), surface=Color3.fromHex("272B32"),
+    text=Color3.fromHex("DDE1E7"), muted=Color3.fromHex("AEB5C0"), mint=Color3.fromHex("8EC9B1"),
+    ink=Color3.fromHex("E7F0FF"), focus=Color3.fromHex("C8AE80"), warning=Color3.fromHex("D0B998"),
+    accent=Color3.fromHex("93B7EF"), rule=Color3.fromHex("383F49"), caution=Color3.fromHex("39332C"),
+    hover=Color3.fromHex("303947"), highlight=Color3.fromHex("406496"), primary=Color3.fromHex("365784"),
+    checking=Color3.fromHex("D4B683"), error=Color3.fromHex("DE9994"), field=Color3.fromHex("242930"),
+}
+local palettes={light=light,dark=dark}
+local studioSettings=settings().Studio
+local function studioMode()
+    local bg=studioSettings.Theme:GetColor(Enum.StudioStyleGuideColor.MainBackground)
+    return if bg.R+bg.G+bg.B<1.5 then "dark" else "light"
+end
+local preference=plugin:GetSetting("DevFlowAppearance")
+local initialAppearance = ""
+local lastSystem=plugin:GetSetting("DevFlowSystemAppearance") or initialAppearance
+local colors=palettes[preference] or palettes[lastSystem] or palettes[studioMode()]
 local function round(item, radius)
     local corner = Instance.new("UICorner")
     corner.CornerRadius = UDim.new(0,radius)
     corner.Parent = item
+end
+
+local function border(item,color)
+    local stroke=Instance.new("UIStroke")
+    stroke.ApplyStrokeMode,stroke.Color,stroke.Thickness=Enum.ApplyStrokeMode.Border,color,1
+    stroke.Parent=item
+    return stroke
 end
 
 local function inset(item, x, y)
@@ -27,6 +55,7 @@ local function inset(item, x, y)
     pad.PaddingLeft, pad.PaddingRight = UDim.new(0,x), UDim.new(0,x)
     pad.PaddingTop, pad.PaddingBottom = UDim.new(0,y), UDim.new(0,y)
     pad.Parent = item
+    return pad
 end
 
 -- Keep the project name and navigation help visible when a short dock scrolls.
@@ -39,62 +68,191 @@ local function chrome(name, text, position, height)
     bar.Parent = widget
     return bar
 end
-local header = chrome("Project","",UDim2.new(),44)
+local header = chrome("Project","",UDim2.new(),60)
+header.BackgroundColor3=colors.surface
 inset(header,18,0)
-local mark = Instance.new("Frame")
-mark.Name, mark.BackgroundTransparency = "FlowMark",1
-mark.Size, mark.Position = UDim2.new(0,24,0,20), UDim2.new(0,0,0.5,-10)
+local mark = Instance.new("TextLabel")
+mark.Name,mark.Text,mark.Font,mark.TextSize="FlowMark","DF",Enum.Font.GothamBold,15
+mark.BackgroundColor3,mark.TextColor3,mark.BorderSizePixel=colors.primary,colors.ink,0
+mark.Size, mark.Position = UDim2.new(0,34,0,34), UDim2.new(0,0,0.5,-17)
+round(mark,9)
 mark.Parent = header
-for i,width in {12,20,12} do
-    local line = Instance.new("Frame")
-    line.Size, line.Position = UDim2.new(0,width,0,4), UDim2.new(0,if i==3 then 8 else 0,0,(i-1)*7)
-    line.BackgroundColor3, line.BorderSizePixel = colors.mint,0
-    round(line,2)
-    line.Parent = mark
-end
+local brand=Instance.new("TextLabel")
+brand.Name,brand.Text,brand.BackgroundTransparency="Brand","DEVFLOW",1
+brand.TextColor3,brand.Font,brand.TextSize=colors.accent,Enum.Font.GothamBold,11
+brand.TextXAlignment=Enum.TextXAlignment.Left
+brand.Position,brand.Size=UDim2.new(0,44,0,11),UDim2.new(1,-196,0,15)
+brand.Parent=header
 local projectName = Instance.new("TextLabel")
 projectName.Name, projectName.BackgroundTransparency = "PlaceName",1
-projectName.Position, projectName.Size = UDim2.new(0,32,0,0),UDim2.new(1,-32,1,0)
+projectName.Position, projectName.Size = UDim2.new(0,44,0,26),UDim2.new(1,-196,0,22)
 projectName.TextColor3, projectName.Font, projectName.TextSize = colors.text,Enum.Font.GothamMedium,15
 projectName.TextXAlignment, projectName.TextTruncate = Enum.TextXAlignment.Left,Enum.TextTruncate.AtEnd
 projectName.Parent = header
-local keyboardHelp = chrome("KeyboardHelp","",UDim2.new(0,0,1,-32),32)
+local companionStatus = Instance.new("TextLabel")
+companionStatus.Name, companionStatus.BackgroundTransparency = "CompanionStatus",1
+companionStatus.Position, companionStatus.Size = UDim2.new(1,-148,0.5,-19),UDim2.new(0,148,0,38)
+companionStatus.Font, companionStatus.TextSize = Enum.Font.GothamMedium,13
+companionStatus.TextXAlignment = Enum.TextXAlignment.Right
+companionStatus.TextWrapped = true
+companionStatus.Parent = header
+local footer=chrome("Footer","",UDim2.new(0,0,1,-50),50)
+footer.BackgroundColor3=colors.canvas
+local footerRule=Instance.new("Frame")
+footerRule.Size,footerRule.BorderSizePixel,footerRule.BackgroundColor3=UDim2.new(1,0,0,1),0,colors.rule
+footerRule.ZIndex,footerRule.Parent=2,footer
+local keyboardHelp = chrome("KeyboardHelp","",UDim2.new(),50)
+keyboardHelp.Size=UDim2.new(1,-152,1,0)
+keyboardHelp.Parent=footer
+keyboardHelp.BackgroundColor3=colors.canvas
 local indonesian = plugin:GetSetting("DevFlowLanguage") == "id"
 local function tr(en, id)
     return if indonesian then id else en
 end
+local canGoBack=false
+local function shortcuts(canReturn)
+    canGoBack=canReturn
+    for _,item in keyboardHelp:GetChildren() do item:Destroy() end
+    local count=if canReturn then 3 else 2
+    local compact=keyboardHelp.AbsoluteSize.X<count*100
+    for i,pair in {{"↑↓",tr("Navigate","Navigasi")},{"Enter",tr("Choose","Pilih")},{"←",tr("Back","Kembali")}} do
+        if i>count then break end
+        local cell=Instance.new("TextLabel")
+        cell.BackgroundTransparency,cell.Text,cell.TextColor3=1,if compact then "" else pair[2],colors.muted
+        cell.TextSize,cell.Font,cell.TextXAlignment=12,Enum.Font.GothamMedium,Enum.TextXAlignment.Left
+        local width=if i==2 then 40 else 26
+        cell.Position,cell.Size=UDim2.new((i-0.5)/count,if compact then 0 else width-42,0,0),UDim2.new(0,64,1,0)
+        local cap=Instance.new("TextLabel")
+        cap.Position,cap.Size=UDim2.new(0,if compact then -width/2 else -width-5,0.5,-11),UDim2.new(0,width,0,22)
+        cap.Text,cap.Font,cap.TextSize=pair[1],Enum.Font.GothamMedium,if i==2 then 12 else 14
+        cap.TextColor3,cap.BackgroundColor3,cap.BorderSizePixel=colors.text,colors.surface,0
+        round(cap,4)
+        border(cap,colors.rule)
+        cap.Parent,cell.Parent=cell,keyboardHelp
+    end
+end
 local panel = Instance.new("ScrollingFrame")
 panel.Name = "Page"
-panel.Position, panel.Size = UDim2.new(0,0,0,44),UDim2.new(1,0,1,-76)
+panel.Position, panel.Size = UDim2.new(0,0,0,60),UDim2.new(1,0,1,-110)
 panel.CanvasSize = UDim2.new()
 panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
-panel.ScrollBarThickness = 5
+panel.ScrollBarThickness = 4
 panel.BackgroundColor3 = colors.canvas
-panel.ScrollBarImageColor3 = colors.muted
+panel.ScrollBarImageColor3 = colors.rule
 panel.ScrollingDirection = Enum.ScrollingDirection.Y
 panel.BorderSizePixel = 0
 panel.Parent = widget
 local layout = Instance.new("UIListLayout")
 layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Padding = UDim.new(0,9)
+layout.Padding = UDim.new(0,7)
 layout.Parent = panel
 
 local order = 0
 local choices, current = {}, 0
 local promptBox, nameInput, goBack
 local restoreLabel
-local function setFocused(choice, active)
-    choice.outline.Enabled = active
-    choice.item.BackgroundColor3 = if active and not choice.option then colors.mint else choice.background
-    choice.item.TextColor3 = if active and not choice.option then colors.ink else choice.foreground
+
+-- Repaint the existing controls, never re-run a page's network or Studio action.
+local selector=Instance.new("Frame")
+selector.Name,selector.BorderSizePixel="Appearance",0
+selector.Position,selector.Size=UDim2.new(1,-148,0.5,-19),UDim2.new(0,138,0,38)
+round(selector,10)
+local modeBorder=border(selector,colors.rule)
+selector.Parent=footer
+local modes={}
+local function paintModes()
+    selector.BackgroundColor3=colors.surface
+    modeBorder.Color=colors.rule
+    for mode,button in modes do
+        local selected=colors==palettes[mode]
+        button.Text=if mode=="dark" then tr("Dark","Gelap") else tr("Light","Terang")
+        button.BackgroundTransparency=if selected then 0 else 1
+        button.BackgroundColor3=colors.primary
+        button.TextColor3=if selected then colors.ink else colors.text
+        button.Font=if selected then Enum.Font.GothamBold else Enum.Font.GothamMedium
+    end
+end
+local function applyMode(nextColors)
+    if colors==nextColors then return end
+    local function translate(value)
+        for role,old in colors do
+            if value==old then return nextColors[role] end
+        end
+        return value
+    end
+    local function repaint(item)
+        local class=item.ClassName
+        if class=="UIStroke" then
+            item.Color=translate(item.Color)
+        elseif class=="Frame" or class=="TextLabel" or class=="TextButton" or class=="TextBox" then
+            item.BackgroundColor3=translate(item.BackgroundColor3)
+            if class~="Frame" then item.TextColor3=translate(item.TextColor3) end
+            if class=="TextBox" then item.PlaceholderColor3=translate(item.PlaceholderColor3) end
+        end
+        for _,child in item:GetChildren() do repaint(child) end
+    end
+    repaint(header)
+    repaint(panel)
+    for _,choice in choices do
+        choice.background=translate(choice.background)
+        choice.foreground=translate(choice.foreground)
+    end
+    colors=nextColors
+    panel.BackgroundColor3,panel.ScrollBarImageColor3=colors.canvas,colors.rule
+    footer.BackgroundColor3,keyboardHelp.BackgroundColor3=colors.canvas,colors.canvas
+    footerRule.BackgroundColor3=colors.rule
+    paintModes()
+    shortcuts(canGoBack)
+end
+for i,mode in {"light","dark"} do
+    local button=Instance.new("TextButton")
+    button.Name,button.BorderSizePixel,button.TextSize="Appearance_"..mode,0,13
+    button.Position,button.Size=UDim2.new(0,(i-1)*66+3,0,3),UDim2.new(0,66,0,32)
+    round(button,8)
+    button.Activated:Connect(function()
+        preference=mode
+        plugin:SetSetting("DevFlowAppearance",mode)
+        applyMode(palettes[mode])
+    end)
+    modes[mode]=button
+    button.Parent=selector
+end
+paintModes()
+local function systemMode(mode)
+    -- An unavailable OS preference must not freeze a previously detected theme.
+    if not palettes[mode] then mode="" end
+    if lastSystem~=mode then
+        lastSystem=mode
+        plugin:SetSetting("DevFlowSystemAppearance",mode)
+    end
+    if not palettes[preference] then applyMode(palettes[mode] or palettes[studioMode()]) end
+end
+local themeChanged=studioSettings.ThemeChanged:Connect(function()
+    if not palettes[preference] and not palettes[lastSystem] then applyMode(palettes[studioMode()]) end
+end)
+local footerResized=keyboardHelp:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+    shortcuts(canGoBack)
+end)
+local function setFocused(choice, active, keyboard)
+    local focused=active and (keyboard or choice.option~=nil or choice.quiet)
+    choice.outline.Enabled=focused
+    choice.outline.Color=if focused then colors.focus else colors.rule
+    choice.outline.Thickness=if focused then 2 else 1
+    choice.keyboard=keyboard
+    if choice.option then return end
+    local filled=active and not choice.quiet
+    choice.item.BackgroundColor3 = if filled then (if choice.hovered then colors.highlight else colors.primary)
+        elseif choice.hovered then colors.hover else choice.background
+    choice.item.TextColor3 = if filled then colors.ink else choice.foreground
+    if choice.arrow then choice.arrow.TextColor3=if filled then colors.ink else colors.muted end
 end
 
 local function focus(index, reveal)
     if choices[current] then setFocused(choices[current],false) end
     current = index
     local choice = choices[index]
-    setFocused(choice,true)
+    setFocused(choice,true,reveal)
     if reveal then
         local top = choice.item.AbsolutePosition.Y - panel.AbsolutePosition.Y
         local bottom = top + choice.item.AbsoluteSize.Y
@@ -134,34 +292,79 @@ local function navigate(input)
 end
 panel.InputBegan:Connect(navigate)
 
-local function row(label, action, primary, isPrompt, option)
+-- Consecutive navigation links share one surface. Wrapped labels expand the list.
+local navigation
+local function navigationParent()
+    if not navigation then
+        navigation=Instance.new("Frame")
+        navigation.Name,navigation.LayoutOrder="Navigation",order
+        navigation.BackgroundColor3,navigation.BorderSizePixel=colors.surface,0
+        navigation.Size,navigation.AutomaticSize=UDim2.new(1,-40,0,0),Enum.AutomaticSize.Y
+        round(navigation,12)
+        local list=Instance.new("UIListLayout")
+        list.HorizontalAlignment,list.SortOrder=Enum.HorizontalAlignment.Center,Enum.SortOrder.LayoutOrder
+        list.Parent=navigation
+        navigation.Parent=panel
+    else
+        local divider=Instance.new("Frame")
+        divider.Name,divider.LayoutOrder="Divider",order
+        divider.BackgroundColor3,divider.BorderSizePixel=colors.rule,0
+        divider.Size,divider.Parent=UDim2.new(1,-28,0,1),navigation
+        order+=1
+    end
+    return navigation
+end
+
+local function row(label, action, primary, isPrompt, option, utility)
     order += 1
+    if not utility then navigation=nil end
+    local parent=if utility then navigationParent() else panel
     local item = Instance.new(if action then "TextButton" elseif isPrompt then "TextBox" else "TextLabel")
     item.LayoutOrder = order
     item.Name = if action then "Action"..order elseif isPrompt then "AgentPrompt" else "Body"..order
-    item.Size = UDim2.new(1,-40,0,if action then 44 else 18)
+    item.Size = UDim2.new(1,-40,0,if primary and action then 48 elseif action then 42 else 19)
+    item.BorderSizePixel = 0
     item.AutomaticSize = Enum.AutomaticSize.Y
     item.TextWrapped = true
     item.Text = label
     item.Font = if primary then Enum.Font.GothamBold elseif action then Enum.Font.GothamMedium else Enum.Font.Gotham
-    item.TextSize = 15
+    item.TextSize = if action then 15 else 14
     item.TextColor3 = if action then colors.text else colors.muted
-    item.BackgroundColor3 = colors.button
+    item.BackgroundColor3 = colors.surface
     if action then
         local quiet = label=="Close" or label=="Cancel" or label:sub(1,4)=="Back" or label=="Remind me next time"
-            or label=="Tutup" or label=="Batal" or label=="Kembali" or label=="Ingatkan nanti"
+            or label=="Tutup" or label=="Batal" or label:sub(1,7)=="Kembali" or label=="Ingatkan nanti"
         if quiet then item.BackgroundColor3, item.TextColor3 = colors.canvas,colors.muted end
-        inset(item,12,8)
-        round(item,8)
-        local outline = Instance.new("UIStroke")
-        outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        outline.Color = colors.focus
-        outline.Thickness = 2
-        outline.Enabled = false
-        outline.Parent = item
+        local padding=inset(item,14,9)
+        if not primary and not option and not quiet then item.TextXAlignment=Enum.TextXAlignment.Left end
+        local arrow
+        if utility then
+            item.Size=UDim2.new(1,0,0,47)
+            item.BackgroundColor3,item.TextXAlignment,item.TextSize=colors.surface,Enum.TextXAlignment.Left,14
+            padding.PaddingRight=UDim.new(0,32)
+            arrow=Instance.new("TextLabel")
+            arrow.Name,arrow.Text,arrow.BackgroundTransparency="Disclosure","›",1
+            arrow.TextColor3,arrow.Font,arrow.TextSize=colors.muted,Enum.Font.GothamMedium,22
+            arrow.Size,arrow.Position=UDim2.new(0,14,0,24),UDim2.new(1,4,0.5,-12)
+            arrow.Parent=item
+        end
+        round(item,9)
+        local outline=border(item,colors.rule)
+        outline.Enabled=false
         local index = #choices + 1
-        choices[index] = {item=item,action=action,outline=outline,
+        local choice = {item=item,action=action,outline=outline,arrow=arrow,quiet=quiet,
             background=item.BackgroundColor3,foreground=item.TextColor3,option=option}
+        choices[index] = choice
+        if not option then
+            item.AutoButtonColor=false
+            local function hover(over)
+                if choices[index]~=choice then return end
+                choice.hovered=over
+                setFocused(choice,current==index,choice.keyboard)
+            end
+            item.MouseEnter:Connect(function() hover(true) end)
+            item.MouseLeave:Connect(function() hover(false) end)
+        end
         if index == 1 then focus(index,false) end
         if restoreLabel == (option or label) then
             restoreLabel = nil
@@ -171,6 +374,7 @@ local function row(label, action, primary, isPrompt, option)
             end)
         end
         item.Activated:Connect(function()
+            if choices[index]~=choice or not widget.Enabled then return end
             focus(index,false)
             action()
         end)
@@ -179,15 +383,15 @@ local function row(label, action, primary, isPrompt, option)
         item.TextXAlignment = Enum.TextXAlignment.Left
     end
     item.InputBegan:Connect(navigate)
-    item.Parent = panel
+    item.Parent = parent
     return item
 end
 
 local function section(text)
     local label = row(text)
     label.Name = "Section"..order
-    label.TextColor3, label.Font, label.TextSize = colors.text,Enum.Font.GothamBold,16
-    inset(label,0,4)
+    label.TextColor3, label.Font, label.TextSize = colors.muted,Enum.Font.GothamBold,15
+    inset(label,0,2).PaddingTop=UDim.new(0,12)
     return label
 end
 
@@ -200,21 +404,62 @@ end
 local function note(text, tint)
     local item = row(text)
     item.Name = "Notice"..order
-    item.BackgroundTransparency, item.BackgroundColor3 = 0, colors.surface
+    item.BackgroundTransparency, item.BackgroundColor3 = 0, if tint==colors.warning then colors.caution elseif tint==colors.mint then colors.hover else colors.field
     item.TextColor3, item.TextSize = tint or colors.text,14
-    round(item,8)
-    inset(item,12,10)
+    round(item,9)
+    inset(item,14,12)
     return item
 end
 
+local function readings(name,first,second)
+    local ids=note("")
+    ids.Name,ids.Size=name,UDim2.new(1,-40,0,72)
+    ids.AutomaticSize=Enum.AutomaticSize.None
+    for i,entry in {first,second} do
+        local key=Instance.new("TextLabel")
+        key.Name,key.Text,key.BackgroundTransparency=entry[1],entry[1],1
+        key.TextXAlignment,key.TextColor3=Enum.TextXAlignment.Left,colors.muted
+        key.Font,key.TextSize=Enum.Font.GothamMedium,13
+        key.Position,key.Size=UDim2.new(0,0,0.5*(i-1),0),UDim2.new(0,96,0.5,0)
+        key.Parent=ids
+        local value=Instance.new("TextLabel")
+        value.Name,value.Text,value.BackgroundTransparency="Value",entry[2],1
+        value.TextXAlignment,value.TextColor3=Enum.TextXAlignment.Right,colors.text
+        value.Font,value.TextSize=Enum.Font.Code,15
+        value.Position,value.Size=UDim2.new(0,96,0.5*(i-1),0),UDim2.new(1,-96,0.5,0)
+        value.TextWrapped=true
+        value.Parent=ids
+    end
+end
+
 local function identity()
-    note(string.format("Experience   %.0f\nPlace             %.0f",game.GameId,game.PlaceId))
+    readings("PlaceIdentity",{"Experience",string.format("%.0f",game.GameId)},{"Place",string.format("%.0f",game.PlaceId)})
 end
 
 -- Device pairing for managed updates, place selection and collaboration.
 local clipboardKey = ""
 local http = game:GetService("HttpService")
-local companionPort, companionUser, companionLease = 48763, nil, nil
+local companionPort, companionLease = 48763, nil
+local function sessionMatches(user)
+    return companionLease and companionLease.user==user and companionLease.universe==game.GameId
+        and companionLease.place==game.PlaceId
+end
+
+local function connected(user)
+    return user>0 and #clipboardKey==64 and sessionMatches(user)
+end
+
+local function activationRequired()
+    return #clipboardKey==64 and RunService:IsEdit() and not connected(Studio:GetUserId())
+end
+
+local function updateStatus(checking)
+    local active=connected(Studio:GetUserId())
+    companionStatus.Text=if checking then tr("Companion: Checking…","Pendamping: Memeriksa…")
+        elseif active then tr("Companion: Active","Pendamping: Aktif")
+        else tr("Companion: Inactive","Pendamping: Nonaktif")
+    companionStatus.TextColor3=if checking then colors.checking elseif active then colors.mint else colors.error
+end
 local copySequence = 0
 local function clipboardRequest(port,body)
     local response = http:RequestAsync({
@@ -229,36 +474,23 @@ local function clipboardRequest(port,body)
     return result
 end
 
-local function manualCopyKey(user)
-    return "DevFlowManualCopy_"..tostring(user)
+local function smartCopyEnabled(user)
+    return connected(user) and not companionLease.manualCopy
 end
 
-local function prepareCopy(localPlace,valid)
-    local port = if localPlace then companionPort else 48764
+local function prepareCopy(port,valid)
     local ok,result = pcall(clipboardRequest,port,"prepare")
-    if not ok and not localPlace and valid() then
-        port = 48763
-        ok,result = pcall(clipboardRequest,port,"prepare")
-    end
     if not ok or type(result.ticket)~="string" or #result.ticket~=32
         or not result.ticket:match("^[a-f0-9]+$") or not valid() then return nil end
     return port,result.ticket
 end
 
 local function copyPrompt(text,user,valid)
-    local localPlace = Project.isLocal(game.GameId,game.PlaceId)
-    if #clipboardKey~=64 or user<=0 or (localPlace and companionUser~=user)
-        or (not localPlace and plugin:GetSetting(manualCopyKey(user))==true) then return false end
-    local port,ticket=prepareCopy(localPlace,valid)
+    if not smartCopyEnabled(user) then return false end
+    local port,ticket=prepareCopy(companionPort,valid)
     if not port then return false end
-    -- Only the handshake can fall back to another port. Never repeat a write.
+    -- Never retry a clipboard write.
     return clipboardRequest(port,ticket.." "..text).copied==true
-end
-
-local function copyHint()
-    local hint = row(tr("For manual copy, click the prompt and press Ctrl+C or ⌘C.",
-        "Untuk menyalin manual, klik prompt lalu tekan Ctrl+C atau ⌘C."))
-    hint.TextSize = 13
 end
 
 local function selectableText(text,label,validate,compact,autoCopy)
@@ -266,8 +498,9 @@ local function selectableText(text,label,validate,compact,autoCopy)
     box.ClearTextOnFocus = false
     box.TextEditable = false
     box.MultiLine = false
-    box.TextColor3, box.TextSize = colors.text,14
+    box.TextColor3, box.TextSize,box.Font = colors.text,15,Enum.Font.Code
     box.BackgroundColor3, box.BackgroundTransparency = colors.surface,0
+    border(box,colors.rule)
     round(box,8)
     inset(box,12,if compact then 6 else 10)
     local index = #choices + 1
@@ -295,7 +528,18 @@ local function selectableText(text,label,validate,compact,autoCopy)
             end
         end)
     end)
-    local button,lastRequest
+    local button,hint,lastRequest
+    local function showMode()
+        if smartCopyEnabled(Studio:GetUserId()) then
+            hint.Text=tr("Smart Clipboard is on. Click Copy to copy this prompt.",
+                "Smart Clipboard aktif. Klik Salin untuk menyalin prompt ini.")
+            hint.TextColor3=colors.muted
+        else
+            hint.Text=tr("Manual copy: select the prompt and press Ctrl+C or ⌘C.",
+                "Salin manual: pilih prompt lalu tekan Ctrl+C atau ⌘C.")
+            hint.TextColor3=colors.warning
+        end
+    end
     local function selectPrompt()
         if box.Parent~=panel or not widget.Enabled then return end
         if validate and not validate() then return end
@@ -312,14 +556,35 @@ local function selectableText(text,label,validate,compact,autoCopy)
                 and game.GameId==universe and game.PlaceId==place and (not validate or validate())
         end
         button.Text=tr("Copying…","Menyalin…")
+        hint.Text,hint.TextColor3=tr("Copying to clipboard…","Menyalin ke papan klip…"),colors.muted
         local ok,copied=pcall(copyPrompt,text,user,valid)
         if button.Parent~=panel or request~=lastRequest then return end
-        if request~=copySequence then button.Text=label return end
-        local feedback=if ok and copied then tr("Copied!","Tersalin!") else tr("Press Ctrl+C or ⌘C","Tekan Ctrl+C atau ⌘C")
-        button.Text=feedback
-        task.delay(2,function()
-            if button.Parent==panel and request==lastRequest then button.Text=label end
+        if request~=copySequence then
+            button.Text=label
+            return showMode()
+        end
+        if ok and copied then
+            button.Text=tr("Copied!","Tersalin!")
+            hint.Text=tr("Prompt copied to the clipboard.","Prompt tersalin ke papan klip.")
+            hint.TextColor3=colors.mint
+        else
+            button.Text=tr("Press Ctrl+C or ⌘C","Tekan Ctrl+C atau ⌘C")
+            hint.Text=if smartCopyEnabled(user) then tr("Automatic copy failed. Press Ctrl+C or ⌘C.",
+                "Salin otomatis gagal. Tekan Ctrl+C atau ⌘C.")
+                else tr("Manual copy is on. Press Ctrl+C or ⌘C.","Salin manual aktif. Tekan Ctrl+C atau ⌘C.")
+            hint.TextColor3=colors.warning
+        end
+        task.delay(3,function()
+            if button.Parent==panel and request==lastRequest then
+                button.Text=label
+                showMode()
+            end
         end)
+    end
+    if autoCopy then
+        hint=row("")
+        hint.Name,hint.TextSize,hint.TextXAlignment="CopyStatus",13,Enum.TextXAlignment.Center
+        showMode()
     end
     button=row(label,selectPrompt,true)
 end
@@ -328,16 +593,69 @@ local function agentPrompt(text,name,validate)
     section(name or tr("Prompt for your AI agent","Prompt untuk agen AI"))
     if indonesian then text ..= " Jawab dalam bahasa Indonesia." end
     selectableText(text,tr("Copy","Salin"),validate,name~=nil,true)
-    if not name then copyHint() end
 end
 
-local pendingCreation, localSetupUser
+local pendingCreation, localSetupUser, refresh
 local function close()
+    if activationRequired() then
+        if companionLease then return refresh(true) end
+        updateStatus()
+        return
+    end
     pendingCreation,localSetupUser = nil,nil
     widget.Enabled = false
 end
 
-local function page(heading, back, group, step)
+local function dismissButton(label)
+    if not activationRequired() then
+        row(label,close)
+    elseif (game.GameId==0)==(game.PlaceId==0) then
+        row(tr("Return to companion setup","Kembali ke penyiapan pendamping"),function()
+            refresh(true)
+        end)
+    end
+end
+
+-- A broken cable between the two local endpoints, sized to the dock.
+local function connectionStrip()
+    local strip=Instance.new("Frame")
+    order+=1
+    strip.Name,strip.LayoutOrder="ConnectionStrip",order
+    strip.BackgroundTransparency,strip.Size=1,UDim2.new(1,-40,0,62)
+    strip.Parent=panel
+    local function piece(name,x,dx,y,w,dw,h,color)
+        local part=Instance.new("Frame")
+        part.Name,part.BorderSizePixel,part.BackgroundColor3=name,0,color
+        part.Position,part.Size=UDim2.new(x,dx,0,y),UDim2.new(w,dw,0,h)
+        round(part,2)
+        part.Parent=strip
+    end
+    for i,name in {"Studio","DevFlow"} do
+        local left=i==1
+        local label=Instance.new("TextLabel")
+        label.Name,label.Text,label.BackgroundTransparency=name,name,1
+        label.Font,label.TextSize,label.TextColor3=Enum.Font.GothamMedium,14,colors.muted
+        label.TextXAlignment=if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+        label.Size=UDim2.new(0,68,0,22)
+        label.Position=if left then UDim2.new(0,0,0,24) else UDim2.new(1,-68,0,24)
+        label.Parent=strip
+    end
+    piece("Lead",0,58,34,0.5,-81,2,colors.rule)
+    piece("Plug",0.5,-23,28,0,12,14,colors.accent)
+    piece("Pin",0.5,-12,30,0,6,2,colors.accent)
+    piece("Pin",0.5,-12,38,0,6,2,colors.accent)
+    piece("Socket",0.5,9,28,0,14,14,colors.muted)
+    piece("Lead",0.5,23,34,0.5,-96,2,colors.rule)
+end
+
+local function activationHint()
+    return tr("Enable the companion before you can close this panel.",
+        "Aktifkan pendamping terlebih dahulu agar Anda dapat menutup panel ini.")
+end
+
+local function page(heading, back, group, step, onboarding)
+    paintModes()
+    updateStatus()
     goBack = back or close
     choices, current, promptBox, nameInput = {}, 0, nil, nil
     for _,item in panel:GetChildren() do
@@ -346,28 +664,38 @@ local function page(heading, back, group, step)
     order = 0
     panel.CanvasPosition = Vector2.zero
     placeLabel = nil
-    keyboardHelp.Text = tr("↑ ↓   Navigate      Enter   Choose      ←   Back","↑ ↓   Navigasi      Enter   Pilih      ←   Kembali")
+    shortcuts(not onboarding and goBack~=close)
     if group=="LOCAL PLACE" then group=tr(group,"PLACE LOKAL") end
     if group=="PROJECT SETUP" then group=tr(group,"PENYIAPAN PROYEK") end
-    local context = row((group or "DEVFLOW") .. (if step then string.format(tr("    /    STEP %d OF 3","    /    LANGKAH %d DARI 3"),step) else ""))
-    context.Name, context.TextColor3, context.Font, context.TextSize = "Context",colors.mint,Enum.Font.GothamBold,12
-    inset(context,0,6)
+    if onboarding then
+        connectionStrip()
+    else
+        local context = row(group or "DEVFLOW")
+        context.Name, context.TextColor3, context.Font, context.TextSize = "Context",colors.accent,Enum.Font.Code,14
+        inset(context,0,1).PaddingTop=UDim.new(0,17)
+    end
     if step then
         local track = Instance.new("Frame")
         track.Name, track.LayoutOrder = "Progress",2
-        track.Size,track.BackgroundTransparency = UDim2.new(1,-40,0,4),1
-        for i=1,3 do
-            local segment = Instance.new("Frame")
-            segment.Position,segment.Size = UDim2.new((i-1)/3,0,0,0),UDim2.new(1/3,-4,1,0)
-            segment.BackgroundColor3,segment.BorderSizePixel = if i<=step then colors.mint else colors.button,0
-            round(segment,2)
+        track.Size,track.BackgroundTransparency = UDim2.new(1,-40,0,36),1
+        for i,label in {"Place",tr("Role","Peran"),tr("Review","Tinjau")} do
+            local segment = Instance.new("TextLabel")
+            segment.Position,segment.Size = UDim2.new((i-1)/3,0,0,0),UDim2.new(1/3,-3,0,30)
+            segment.Text,segment.Font,segment.TextSize=i.."  "..label,Enum.Font.GothamMedium,13
+            segment.BackgroundColor3=if i==step then colors.primary elseif i<step then colors.hover else colors.field
+            segment.TextColor3,segment.BorderSizePixel=if i==step then colors.ink else colors.muted,0
+            round(segment,6)
             segment.Parent = track
         end
         track.Parent = panel
         order += 1
     end
     local title = row(heading)
-    title.Name,title.Font,title.TextSize,title.TextColor3 = "Heading",Enum.Font.GothamBold,23,colors.text
+    title.Name,title.Font,title.TextSize,title.TextColor3 = "Heading",Enum.Font.GothamBold,26,colors.text
+    inset(title,0,0).PaddingBottom=UDim.new(0,7)
+    if not onboarding and activationRequired() then
+        note(activationHint(),colors.warning)
+    end
     local endSpace = Instance.new("Frame")
     endSpace.Name,endSpace.LayoutOrder = "BottomSpace",1000000
     endSpace.BackgroundTransparency,endSpace.Size = 1,UDim2.new(1,-40,0,10)
@@ -381,8 +709,11 @@ local function returning(label,render)
         restoreLabel = nil
     end
 end
+local function utilityRow(label,action)
+    return row(label,action,false,false,nil,true)
+end
 local function languageEntry(home,valid)
-    row(tr("Bahasa Indonesia","English"),function()
+    utilityRow(tr("Bahasa Indonesia","English"),function()
         if not valid() then return end
         indonesian = not indonesian
         plugin:SetSetting("DevFlowLanguage",if indonesian then "id" else "en")
@@ -395,7 +726,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.16.0"
+local toolVersion = "2.18.0"
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
 local function newer(version)
@@ -457,14 +788,19 @@ local function updateLabel()
     return if notify() then "Update available  ·  v"..latest.version else "DevFlow updates"
 end
 
-local function updates(back,failed)
-    local function home() updates(back) end
+local function updates(back,failed,startup)
+    local function home() updates(back,false,startup) end
     local function screen(title,previous)
         page(title,previous,"DEVFLOW UPDATES")
     end
     local release = latest
+    local manualPlaces=connected(Studio:GetUserId()) and companionPort==48763
     local downloadId = release and release.version..":"..release.digest
     local downloaded = #clipboardKey==64 and release and plugin:GetSetting("DevFlowDownloaded")==downloadId
+    local function later()
+        plugin:SetSetting("DevFlowReminder",{version=release.version,untilTime=os.time()+86400})
+        back()
+    end
     local function check()
         if checking then return end
         checking = true
@@ -474,7 +810,7 @@ local function updates(back,failed)
         local ok,result = pcall(checkStable)
         checking = false
         if ok then latest = result end
-        if marker.Parent and widget.Enabled then updates(back,not ok)
+        if marker.Parent and widget.Enabled then updates(back,not ok,startup)
         elseif waitingForCheck then waitingForCheck(ok) end
     end
     local function updatePrompt()
@@ -505,7 +841,7 @@ local function updates(back,failed)
     local function download()
         if installing or checking then return end
         local name="skill-roblox-devflow-"..release.version..".zip"
-        if #clipboardKey==64 then
+        if #clipboardKey==64 and not manualPlaces then
             installing=true
             screen(tr("Downloading…","Mengunduh…"),home)
             local marker=note(name)
@@ -524,6 +860,10 @@ local function updates(back,failed)
             note("Mac    python3 automation/clipboard.py\nWindows    py -3 automation\\clipboard.py")
         else
             screen(tr("Download from GitHub","Unduh dari GitHub"),home)
+            if manualPlaces then
+                note(tr("The manual places companion uses the update port. Download in your browser or ask your agent to update.",
+                    "Pendamping place manual memakai port pembaruan. Unduh di browser atau minta agen Anda memperbarui."),colors.warning)
+            end
         end
         row(tr("Copy this link and paste it into your browser.","Salin tautan ini dan tempel di browser."))
         selectableText("https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/download/v"..release.version.."/"..name,
@@ -552,21 +892,31 @@ local function updates(back,failed)
         if updateButton and updateButton.Parent then updateButton.Text = updateLabel() end
         if not marker.Parent or not widget.Enabled then return end
         if not ok then return help() end
-        screen("Update verified",back)
+        screen(tr("Update verified","Pembaruan terverifikasi"),back)
         note("Installed v"..installedVersion.."   ·   Workspaces checked: "..count,colors.mint)
         row(tr("Save your work and restart Roblox Studio to use the new version. Restart the companion and your AI agent if running.",
             "Simpan pekerjaan Anda dan mulai ulang Roblox Studio untuk memakai versi baru. Mulai ulang companion dan agen AI jika sedang berjalan."))
-        row("Done",back,true)
+        section(tr("Restart Studio","Mulai ulang Studio"))
+        row(tr("Continue for now","Lanjutkan sementara"),back,true)
     end
     ready = function()
-        screen(tr("Download verified","Unduhan terverifikasi"),home)
+        screen(tr("Download verified","Unduhan terverifikasi"),if startup then later else home)
         note("Downloads/skill-roblox-devflow-"..release.version..".zip",colors.mint)
         row(tr("Install v"..release.version.." from this ZIP? The companion will verify it again and back up changed files.",
             "Instal v"..release.version.." dari ZIP ini? Companion akan memeriksa ulang ZIP dan mencadangkan berkas yang berubah."))
         note(if include then tr("Includes managed workspaces in the default folder.","Termasuk workspace terkelola di folder default.")
             else tr("Tools only. Workspaces stay unchanged.","Hanya alat. Workspace tidak diubah."))
-        row(tr("Install Now","Instal Sekarang"),install,true)
-        row(tr("Later","Nanti"),home)
+        if manualPlaces then
+            note(tr("The manual places companion uses the update port. Ask your agent to install the verified update.",
+                "Pendamping place manual memakai port pembaruan. Minta agen memasang pembaruan terverifikasi."),colors.warning)
+            row(tr("Ask my agent to update","Minta agen memperbarui"),function()
+                screen(tr("Update with your agent","Perbarui dengan agen"),home)
+                updatePrompt()
+            end,true)
+        else
+            row(tr("Install Now","Instal Sekarang"),install,true)
+        end
+        row(tr("Later","Nanti"),if startup then later else home)
         row(if include then tr("Exclude workspaces","Kecualikan workspace") else tr("Include workspaces","Sertakan workspace"),
             function() include = not include ready() end)
     end
@@ -576,30 +926,31 @@ local function updates(back,failed)
         if checking then
             waitingForCheck = function(ok)
                 waitingForCheck = nil
-                if marker.Parent and widget.Enabled then updates(back,not ok) end
+                if marker.Parent and widget.Enabled then updates(back,not ok,startup) end
             end
         end
     elseif installedVersion then
-        screen("Update installed",back)
+        screen(tr("Restart Studio","Mulai ulang Studio"),back)
         row("Restart Studio and your agent to use v"..installedVersion..". Restart the companion only if you use it.")
     elseif failed then
         screen("Couldn’t check for updates",back)
         row("Check your connection and allow api.github.com in Studio’s Plugin Management. You can keep using v"..toolVersion..".")
         row("Try again",check,true)
     elseif release and release.available then
-        screen("Update available",back)
-        note("Installed   v"..toolVersion.."     →     Latest   v"..release.version,colors.mint)
+        if downloaded and startup then return ready() end
+        screen(tr("Update available","Pembaruan tersedia"),if startup then later else back)
+        readings("VersionComparison",{tr("Installed","Terpasang"),"v"..toolVersion},{tr("Latest","Terbaru"),"v"..release.version})
         if downloaded then
             row(tr("Review downloaded ZIP","Tinjau ZIP yang diunduh"),ready,true)
         else
-            row(if #clipboardKey==64 then tr("Download Now","Unduh Sekarang") else tr("Download from GitHub","Unduh dari GitHub"),download,true)
+            row(if #clipboardKey==64 and not manualPlaces then tr("Download Now","Unduh Sekarang") else tr("Download from GitHub","Unduh dari GitHub"),download,true)
         end
-        section("What’s new")
+        section(tr("What’s new","Yang baru"))
         local summary = release.notes:match("^[^\n]+") or "No release notes provided."
         local limit = utf8.offset(summary,141)
         row(if limit then summary:sub(1,limit-1).."…" else summary)
         if #clipboardKey==64 then
-            row("Ask my agent to update",function()
+            utilityRow("Ask my agent to update",function()
                 screen("Update with your agent",home)
                 row("Copy this prompt into your agent to review the update before installing.")
                 updatePrompt()
@@ -607,17 +958,23 @@ local function updates(back,failed)
         else
             row("Update now",help,true)
         end
-        row("View changelog",function()
+        utilityRow(tr("View changelog","Lihat riwayat perubahan"),function()
             screen("What’s new in v"..release.version,home)
             row(if release.notes=="" then "No release notes provided." else release.notes)
             row("Back",home)
         end)
+        if startup then
+            row(tr("Remind me later","Ingatkan nanti"),later)
+            row(tr("Reminders pause for 24 hours for this version.","Pengingat versi ini ditunda 24 jam."))
+            return
+        end
     else
         screen(if release then "You’re up to date" else "DevFlow updates",back)
-        note("Installed   v"..toolVersion.."     ·     Stable releases")
+        readings("InstalledVersion",{tr("Installed","Terpasang"),"v"..toolVersion},{tr("Channel","Kanal"),tr("Stable","Stabil")})
         row("Check GitHub for a new version of the plugin and AI skill. Downloads start only after you confirm.")
     end
     if not installing and not checking and not installedVersion then
+        section(tr("Update checks","Pemeriksaan pembaruan"))
         if not failed then row("Check now",check,true) end
         row(if autoEnabled() then "Daily checks: On" else "Daily checks: Off",function()
             plugin:SetSetting("DevFlowManualUpdates",autoEnabled())
@@ -627,9 +984,49 @@ local function updates(back,failed)
     row("Back",back)
 end
 
+local function startupUpdate(resume)
+    local lease=companionLease
+    if lease.checked or not autoEnabled() or installedVersion then return false end
+    lease.checked=true
+    local function current()
+        return widget.Enabled and RunService:IsEdit() and lease==companionLease and sessionMatches(Studio:GetUserId())
+    end
+    local last=tonumber(plugin:GetSetting("DevFlowChecked")) or 0
+    local recent=last<=os.time() and os.time()-last<86400
+    local cached=if recent then plugin:GetSetting("DevFlowStable") else nil
+    if recent and not cached then return false end
+    local marker
+    if not recent then
+        if checking then return false end
+        checking=true
+        page(tr("Checking for updates…","Memeriksa pembaruan…"),resume,"DEVFLOW")
+        marker=row(tr("Continue working","Lanjut bekerja"),resume)
+    end
+    local ok,result=pcall(checkStable,cached)
+    if marker then
+        checking=false
+        if not ok then
+            plugin:SetSetting("DevFlowChecked",os.time())
+            plugin:SetSetting("DevFlowStable",false)
+        end
+    end
+    if ok then latest=result end
+    if waitingForCheck then waitingForCheck(ok) end
+    if not current() or (marker and not marker.Parent) then
+        if updateButton and updateButton.Parent then updateButton.Text=updateLabel() end
+        return true
+    end
+    if not ok or not notify() then return false end
+    local reminder=plugin:GetSetting("DevFlowReminder")
+    if type(reminder)=="table" and reminder.version==latest.version and type(reminder.untilTime)=="number"
+        and reminder.untilTime>os.time() and reminder.untilTime<=os.time()+86400 then return false end
+    updates(function() if current() then resume() end end,false,true)
+    return true
+end
+
 local function updateEntry(home)
     local label = updateLabel()
-    updateButton = row(label,function() updates(function() returning(updateLabel(),home)() end) end)
+    updateButton = utilityRow(label,function() updates(function() returning(updateLabel(),home)() end) end)
 end
 
 local function releaseManager(root, stillCurrent, back)
@@ -640,7 +1037,7 @@ local function releaseManager(root, stillCurrent, back)
     local function refresh() releaseManager(root,stillCurrent,back) end
     local backLabel = tr("Back","Kembali")
     page("Release Manager",back,tr("PROJECT TOOLS","ALAT PROYEK"))
-    note(environment.."    /    v"..version,colors.mint)
+    readings("ReleaseSummary",{tr("Environment","Lingkungan"),environment},{tr("Version","Versi"),"v"..version})
     if target then
         local compare = tr("Compare ","Bandingkan ")..environment.." → "..target
         row(tr("Compare first. Nothing moves without approval.","Bandingkan dahulu. Transfer perlu persetujuan."))
@@ -648,7 +1045,7 @@ local function releaseManager(root, stillCurrent, back)
             if not stillCurrent() then return end
             local previous = returning(compare,refresh)
             page(tr("Preview promotion","Pratinjau promosi"),previous,"RELEASE MANAGER")
-            note(environment.." v"..version.." → "..target,colors.mint)
+            readings("Promotion",{tr("From","Dari"),environment.." v"..version},{tr("To","Ke"),target})
             row(tr("Open both places for a read-only comparison. No backup is needed for this preview.",
                 "Buka kedua place untuk perbandingan hanya baca. Pratinjau ini tidak memerlukan cadangan."))
             section(tr("If you proceed","Jika dilanjutkan"))
@@ -664,7 +1061,7 @@ local function releaseManager(root, stillCurrent, back)
         end,true)
     end
     local previewLabel = tr("Preview release notes","Pratinjau catatan rilis")
-    row(previewLabel,function()
+    utilityRow(previewLabel,function()
         if not stillCurrent() then return end
         local previous = returning(previewLabel,refresh)
         page(previewLabel,previous,"RELEASE MANAGER")
@@ -676,7 +1073,7 @@ local function releaseManager(root, stillCurrent, back)
         row(backLabel,previous)
     end)
     local rollback = tr("Rollback guidance","Panduan pemulihan")
-    row(rollback,function()
+    utilityRow(rollback,function()
         local previous = returning(rollback,refresh)
         page(tr("Before restoring a save","Sebelum memulihkan versi"),previous,"RELEASE MANAGER")
         section(tr("1. Pause team edits","1. Hentikan penyuntingan sementara"))
@@ -688,7 +1085,6 @@ local function releaseManager(root, stillCurrent, back)
         row(tr("After restoring, check DevFlow history and workspace snapshots again.","Setelah pemulihan, periksa kembali riwayat DevFlow dan snapshot workspace."))
         row(backLabel,previous)
     end)
-    row(tr("Back to overview","Kembali ke ringkasan"),back)
     section(tr("Recorded releases","Riwayat rilis"))
     local versions = root.Versions:GetChildren()
     table.sort(versions,function(a,b)
@@ -697,10 +1093,10 @@ local function releaseManager(root, stillCurrent, back)
         end
         return keyFor(a.Name)>keyFor(b.Name)
     end)
-    if #versions==0 then row(tr("No recorded releases yet.","Belum ada rilis tercatat.")) end
+    if #versions==0 then note(tr("No recorded releases yet.","Belum ada rilis tercatat.")) end
     for _,entry in versions do
         if entry:IsA("StringValue") then
-            row(entry:GetAttribute("Title") or entry.Name,function()
+            utilityRow(entry:GetAttribute("Title") or entry.Name,function()
                 if not stillCurrent() or entry.Parent~=root.Versions then return end
                 local previous = returning(entry:GetAttribute("Title") or entry.Name,refresh)
                 page(entry:GetAttribute("Title") or entry.Name,previous,tr("RELEASE DETAILS","DETAIL RILIS"))
@@ -713,6 +1109,7 @@ local function releaseManager(root, stillCurrent, back)
             end)
         end
     end
+    row(tr("Back to overview","Kembali ke ringkasan"),back)
 end
 
 local function syncSettings(operation,expected,message)
@@ -768,7 +1165,8 @@ local function switchPair(name,state,change)
     local bar = Instance.new("Frame")
     order += 1
     bar.Name,bar.LayoutOrder = name,order
-    bar.Size,bar.BackgroundTransparency = UDim2.new(1,-40,0,44),1
+    bar.Size,bar.BackgroundColor3,bar.BorderSizePixel = UDim2.new(1,-40,0,48),colors.field,0
+    round(bar,11)
     bar.Parent = panel
     for i,value in {"on","off"} do
         local enabled = i==1
@@ -778,10 +1176,10 @@ local function switchPair(name,state,change)
         end
         local item = row(title,action,false,false,name.." "..string.upper(value))
         item.Parent = bar
-        item.Size = UDim2.new(0.5,-5,0,44)
-        item.Position = UDim2.new(if enabled then 0 else 0.5,if enabled then 0 else 5,0,0)
+        item.Size = UDim2.new(0.5,-6,0,40)
+        item.Position = UDim2.new(if enabled then 0 else 0.5,if enabled then 4 else 2,0,4)
         if not action then
-            item.BackgroundColor3,item.BackgroundTransparency = if state==enabled then colors.mint else colors.surface,0
+            item.BackgroundColor3,item.BackgroundTransparency = if state==enabled then colors.primary else colors.field,0
             if state==enabled then item.TextColor3=colors.ink end
             item.TextXAlignment = Enum.TextXAlignment.Center
             round(item,8)
@@ -825,12 +1223,13 @@ local function automation(root,stillCurrent,previous)
     option("AutoSave",tr(
         "Confirm AutoSaveWithNotes. Review verified shared changes. Reuse a matching unsaved version or propose a new version. Show changes, place version, title and save notes. After my explicit approval, record the version if needed, save once with notes and verify Version History.",
         "Pastikan AutoSaveWithNotes aktif. Tinjau perubahan bersama yang terverifikasi. Gunakan versi sesuai yang belum disimpan atau usulkan versi baru. Tampilkan perubahan, versi place, judul dan catatan. Setelah saya setujui, catat versi jika perlu, simpan sekali dengan catatan dan cek Version History."))
-    copyHint()
     row(back,previous)
 end
 
-local companionSetup
-local function device(root)
+local companionSetup,problem
+local function device(root,checkRules)
+    local ok,plan=pcall(Project.rulesPlan,root)
+    if not ok then return problem(plan) end
     local sessionKey = key()
     local acknowledged = plugin:GetSetting(sessionKey)==true
     local checkLabel = tr("Check this device","Periksa perangkat ini")
@@ -838,15 +1237,94 @@ local function device(root)
     local automationLabel = "AutoCommit & AutoSave"
     local backLabel = tr("Back","Kembali")
     local function stillCurrent()
-        if RunService:IsEdit() and Studio:GetUserId()>0 and key() == sessionKey and root.Parent == Storage then return true end
+        if RunService:IsEdit() and Studio:GetUserId()>0 and key() == sessionKey and root.Parent == Storage then
+            local valid,allowed=pcall(Project.compatible,root)
+            if valid and allowed then return true end
+            device(root)
+            return false
+        end
         page(tr("Place or account changed","Place atau akun berubah"))
         row(tr("Reopen DevFlow and verify the place and Studio account again.","Buka kembali DevFlow dan periksa place serta akun Studio."))
-        row(tr("Close","Tutup"),close)
+        dismissButton(tr("Close","Tutup"))
         return false
     end
     local function home()
         if stillCurrent() then device(root) end
     end
+    local rulesLabel=tr("Project rules","Aturan proyek")
+    if not plan.compatible then
+        local function refresh() device(root,true) end
+        page(tr("Newer DevFlow required","Perlu DevFlow lebih baru"),close,rulesLabel)
+        note(tr("Automation is paused. Update DevFlow before changing this project.",
+            "Otomatisasi dijeda. Perbarui DevFlow sebelum mengubah proyek ini."),colors.warning)
+        row("Rules: "..tostring(plan.version or "—").."   ·   DevFlow: "..toolVersion)
+        if plan.minimum then row("Minimum DevFlow: "..plan.minimum) end
+        updateEntry(refresh)
+        dismissButton(tr("Close","Tutup"))
+        return
+    end
+    local function reviewRules(details)
+        if not stillCurrent() then return end
+        local uid,pid,user=game.GameId,game.PlaceId,Studio:GetUserId()
+        local function summary() reviewRules(false) end
+        local function apply(rollback)
+            if not widget.Enabled or not stillCurrent() or not sessionMatches(user) or Studio:GetUserId()~=user then return end
+            local recording=History:TryBeginRecording("DevFlowRules","DevFlow: "..rulesLabel)
+            if not recording then return problem("Studio is busy. Reopen DevFlow.") end
+            local success,message=pcall(function()
+                if rollback then Project.rollbackRules(Storage,uid,pid,rollback)
+                else Project.migrateRules(Storage,uid,pid,plan,user,os.date("!%Y-%m-%dT%H:%M:%SZ"),http:GenerateGUID(false)) end
+            end)
+            History:FinishRecording(recording,if success then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+            if not success then return problem(message) end
+            device(root)
+        end
+        page(if plan.pending then tr("Project rules update available","Pembaruan aturan proyek tersedia") else rulesLabel,
+            if details then summary else home,plan.environment)
+        readings("RulesComparison",{tr("Installed","Terpasang"),plan.version or tr("Unversioned","Tanpa versi")},
+            {tr("Available","Tersedia"),Project.rulesVersion})
+        if plan.unknown then
+            note(tr("Unknown templates. Review Rules manually in ServerStorage.",
+                "Templat tidak dikenal. Tinjau Rules secara manual di ServerStorage."),colors.warning)
+        else
+            local labels={current=tr("Current","Terkini"),custom=tr("Custom · keep","Kustom · pertahankan"),
+                update=tr("Update","Perbarui"),missing=tr("Missing · restore","Hilang · pulihkan")}
+            for _,item in plan.items do
+                row(item.name.."  ·  "..labels[item.state])
+                if details and item.state~="current" then
+                    if item.value then row(tr("Current: ","Saat ini: ")..item.value) end
+                    if item.state~="custom" then row(tr("Proposed: ","Usulan: ")..item.target) end
+                end
+            end
+            if plan.pending then
+                note(tr("Shared change. Back up rules, apply the listed updates and stamp the rules version. Custom rules and game history stay intact.",
+                    "Perubahan bersama. Cadangkan aturan, terapkan pembaruan terdaftar dan catat versi aturan. Aturan kustom dan riwayat game tetap utuh."))
+                if not details then row(tr("Review changes","Tinjau perubahan"),function() reviewRules(true) end,true) end
+                if details then row(tr("Back","Kembali"),summary) end
+                if details or plan.environment=="ALPHA" or plan.environment=="SINGLE" then
+                    row(tr("Confirm rules update","Konfirmasi pembaruan aturan").." · "..plan.environment,function() apply(false) end)
+                end
+            elseif plan.tip then
+                utilityRow(tr("Review rollback","Tinjau pemulihan"),function()
+                    local valid,restore=pcall(Project.rollbackPlan,Storage,uid,pid,plan)
+                    if not valid then return problem(restore) end
+                    page(tr("Restore previous rules?","Pulihkan aturan sebelumnya?"),summary,plan.environment)
+                    row(tr("Backup: ","Cadangan: ")..plan.tip)
+                    row("Rules: "..plan.version.." → "..(restore.previous or tr("Unversioned","Tanpa versi")))
+                    for _,item in restore.items do
+                        if item.restore=="missing" then row(tr("Remove: ","Hapus: ")..item.name)
+                        elseif item.restore=="update" then row(item.name..": "..item.prior) end
+                    end
+                    note(tr("Undo the last migration, including removal of rules it restored. Edited targets block rollback.",
+                        "Batalkan migrasi terakhir, termasuk penghapusan aturan yang dipulihkan. Perubahan pada target memblokir pemulihan."),colors.warning)
+                    row(tr("Cancel","Batal"),summary,true)
+                    row(tr("Confirm rollback","Konfirmasi pemulihan").." · "..plan.environment,function() apply(restore) end)
+                end)
+            end
+        end
+        row(if plan.pending then tr("Later","Nanti") else backLabel,home)
+    end
+    if checkRules=="review" or (checkRules and (plan.pending or plan.unknown)) then return reviewRules(false) end
     local function drafts(operation,expected)
         if not stillCurrent() then return end
         local previous = returning(draftsLabel,home)
@@ -930,25 +1408,36 @@ local function device(root)
         row(tr("Already checked — dismiss reminder","Sudah diperiksa — tutup pengingat"),finish)
     end
     section(tr("Development","Pengembangan"))
-    row(automationLabel,function()
+    local tools=Instance.new("Frame")
+    order+=1
+    tools.Name,tools.LayoutOrder,tools.BackgroundTransparency="ProjectTools",order,1
+    local tileHeight=52
+    tools.AutomaticSize=Enum.AutomaticSize.Y
+    tools.Size,tools.Parent=UDim2.new(1,-40,0,tileHeight),panel
+    local function tile(index,label,action)
+        local button=row(label,action)
+        button.Size=UDim2.new(0.5,-4,0,tileHeight)
+        button.Position=UDim2.new((index-1)*0.5,(index-1)*8,0,0)
+        button.TextSize,button.Font,button.Parent=14,Enum.Font.GothamBold,tools
+        button.TextXAlignment=Enum.TextXAlignment.Center
+    end
+    tile(1,automationLabel,function()
         automation(root,stillCurrent,returning(automationLabel,home))
     end)
-    row("Release Manager",function()
+    tile(2,"Release Manager",function()
         releaseManager(root,stillCurrent,returning("Release Manager",home))
     end)
     section(tr("Workspace","Ruang kerja"))
     if acknowledged then
-        row(tr("Setup reminder dismissed · Check this device to verify files in chat.",
-            "Pengingat ditutup · Periksa perangkat ini untuk memverifikasi berkas di chat."))
-        row(checkLabel,connect)
+        utilityRow(checkLabel,connect)
     end
     local settingsLabel=tr("Companion settings","Pengaturan pendamping")
-    row(settingsLabel,function()
+    utilityRow(settingsLabel,function()
         if stillCurrent() then companionSetup(returning(settingsLabel,home),stillCurrent) end
     end)
-    row(draftsLabel,drafts)
+    utilityRow(draftsLabel,drafts)
     local recovery = tr("Check an interrupted operation","Periksa proses yang terputus")
-    row(recovery,function()
+    utilityRow(recovery,function()
         if not stillCurrent() then return end
         local previous = returning(recovery,home)
         page(recovery,previous,tr("RECOVERY","PEMULIHAN"))
@@ -959,11 +1448,13 @@ local function device(root)
             "Muat skill-roblox-devflow. Periksa pemulihan hanya baca untuk universe %.0f, place %.0f dan akun saat ini. Bandingkan bukti lokal tertunda dengan Drafts, sumber bersama, riwayat terkait dan Version History. Laporkan tahap terakhir terverifikasi, langkah yang belum pasti dan pemeriksaan berikutnya. Jangan ulangi operasi, hapus bukti, commit, catat, simpan atau publikasikan."),game.GameId,game.PlaceId))
         row(backLabel,previous)
     end)
+    section(tr("Preferences","Preferensi"))
     updateEntry(home)
     languageEntry(home,stillCurrent)
-    row(if acknowledged then tr("Close","Tutup") else tr("Remind me next time","Ingatkan nanti"),close)
+    utilityRow(rulesLabel,function() if stillCurrent() then device(root,"review") end end)
+    dismissButton(if acknowledged then tr("Close","Tutup") else tr("Remind me next time","Ingatkan nanti"))
 end
-local function problem(message)
+problem=function(message)
     page(tr("Setup needs attention","Penyiapan perlu ditinjau"))
     local detail = tostring(message)
     local advice
@@ -984,7 +1475,7 @@ local function problem(message)
     note(advice,colors.warning)
     section(tr("Diagnostic details","Detail diagnostik"))
     row(detail)
-    row(tr("Close","Tutup"),close)
+    dismissButton(tr("Close","Tutup"))
 end
 
 local function installRules(uid,pid,environment,legacy)
@@ -1022,7 +1513,7 @@ local function review(environment, legacy, back)
         if account<=0 or Studio:GetUserId()~=account then return problem("Studio account changed. Reopen setup.") end
         installRules(uid,pid,environment,legacy)
     end,true)
-    row(tr("Cancel","Batal"),close)
+    dismissButton(tr("Cancel","Batal"))
 end
 
 local function environments()
@@ -1066,6 +1557,7 @@ local function singleLine(id,value,placeholder,autofocus)
     input.TextEditable,input.ClearTextOnFocus,input.MultiLine = true,false,false
     input.Size = UDim2.new(1,-40,0,44)
     input.BackgroundTransparency,input.BackgroundColor3,input.TextColor3 = 0,colors.surface,colors.text
+    border(input,colors.accent)
     inset(input,12,10)
     round(input,8)
     if autofocus then
@@ -1169,6 +1661,7 @@ local function cloudExperience(previous,refresh)
             copy.Name = "CloudName"
             copy.TextEditable,copy.ClearTextOnFocus = false,false
             copy.BackgroundTransparency,copy.BackgroundColor3,copy.TextColor3 = 0,colors.surface,colors.text
+            border(copy,colors.rule)
             inset(copy,12,10)
             round(copy,8)
             copy.Focused:Connect(function()
@@ -1212,18 +1705,18 @@ local function placeRequest(user,ticket,marker,port)
     return data
 end
 
-local function connected(user)
-    return user > 0 and user == companionUser
-end
-
 companionSetup = function(nextPage,cloudCurrent,verifiedPort)
     local user = Studio:GetUserId()
+    local universe,place=game.GameId,game.PlaceId
     local function valid()
         if not widget.Enabled or not RunService:IsEdit() or Studio:GetUserId()~=user then return false end
         if cloudCurrent then return cloudCurrent() end
-        return Project.isLocal(game.GameId,game.PlaceId)
+        return universe==game.GameId and place==game.PlaceId
     end
-    local function home() companionSetup(nextPage,cloudCurrent) end
+    local function home()
+        if Studio:GetUserId()~=user or (cloudCurrent and activationRequired()) then return refresh(true) end
+        companionSetup(nextPage,cloudCurrent)
+    end
     local back = tr("Back","Kembali")
     local function files()
         section(tr("On this computer","Di komputer ini"))
@@ -1242,20 +1735,61 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         row(tr("Private pairing receipt · do not share","Berkas pemasangan pribadi · jangan dibagikan"))
         note("~/.skill-roblox-devflow/installation.json")
     end
+    local function startSession(port)
+        local lease={user=user,universe=universe,place=place}
+        companionLease=lease
+        if port then companionPort=port end
+        if port then
+            local function renew()
+                if companionLease~=lease then return end
+                if not RunService:IsEdit() or Studio:GetUserId()~=user then
+                    companionLease=nil
+                    updateStatus()
+                    if RunService:IsEdit() then
+                        widget.Enabled=true
+                        home()
+                    end
+                    return
+                end
+                local ok,data=pcall(placeRequest,user,"connect",nil,port)
+                if companionLease~=lease then return end
+                if ok and data.places==true and type(data.session)=="boolean" then
+                    systemMode(data.appearance)
+                    task.delay(20,renew)
+                else
+                    local current=sessionMatches(user)
+                    companionLease=nil
+                    updateStatus()
+                    if current and RunService:IsEdit() then
+                        widget.Enabled=true
+                        home()
+                    end
+                end
+            end
+            task.delay(20,renew)
+        end
+        if cloudCurrent then
+            return companionSetup(nextPage,cloudCurrent,port)
+        end
+        nextPage()
+    end
     local function enable()
+        if Studio:GetUserId()~=user then return refresh(true) end
         if not valid() then return end
         page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
+        updateStatus(true)
         local status = note(tr("Checking this computer…","Memeriksa komputer ini…"))
         local paired = #clipboardKey==64
-        if paired and user>0 and cloudCurrent then
+        if paired and user>0 and cloudCurrent and connected(user) then
             row(back,home)
             local function current() return status.Parent==panel and valid() end
-            local port=prepareCopy(false,current)
-            if not current() then return end
+            local port=prepareCopy(companionPort,current)
+            if not current() or not connected(user) then return end
             if port then
-                plugin:SetSetting(manualCopyKey(user),false)
+                companionLease.manualCopy=false
                 return companionSetup(nextPage,cloudCurrent,port)
             end
+            companionLease=nil
             page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
             status=note("")
         elseif paired and user>0 then
@@ -1268,32 +1802,19 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
                 ok,result = pcall(placeRequest,user,"connect",nil,port)
             end
             if not valid() or status.Parent~=panel then return end
+            if ok and result.places==true and type(result.session)=="boolean" then
+                local function current() return status.Parent==panel and valid() end
+                if prepareCopy(port,current) then
+                    systemMode(result.appearance)
+                    return startSession(port)
+                end
+                if not current() then return end
+            end
             page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
             status = note("")
-            if ok and result.places==true and type(result.session)=="boolean" then
-                companionPort = port
-                companionUser = user
-                local lease = {}
-                companionLease = lease
-                if result.session then
-                    local function renew()
-                        if companionLease~=lease then return end
-                        local alive = RunService:IsEdit() and Project.isLocal(game.GameId,game.PlaceId)
-                            and Studio:GetUserId()==user
-                        local success,data = false,nil
-                        if alive then success,data = pcall(placeRequest,user,"connect") end
-                        if companionLease~=lease then return end
-                        if success and data.places and data.session then
-                            task.delay(20,renew)
-                        else
-                            companionUser,companionLease=nil,nil
-                        end
-                    end
-                    task.delay(20,renew)
-                end
-                return nextPage()
-            end
         end
+        updateStatus()
+        status.TextColor3=colors.error
         if not paired then
             status.Text=tr("This standalone plugin needs a paired installation. Follow INSTALL.md, then restart Studio.",
                 "Plugin mandiri ini perlu dipasangkan. Ikuti INSTALL.md, lalu mulai ulang Studio.")
@@ -1311,7 +1832,7 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
     end
     if cloudCurrent then
         page(tr("Companion settings","Pengaturan pendamping"),nextPage,tr("WORKSPACE","RUANG KERJA"))
-        local manual=plugin:GetSetting(manualCopyKey(user))==true or #clipboardKey~=64
+        local manual=not smartCopyEnabled(user)
         if verifiedPort then
             note(tr("Connection verified","Koneksi terverifikasi").." · localhost:"..tostring(verifiedPort),colors.mint)
         elseif manual then
@@ -1319,29 +1840,36 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         else
             note(tr("Smart Clipboard · On demand","Smart Clipboard · Sesuai kebutuhan"))
         end
-        row(tr("Copy uses the helper for cloud projects on this device and Studio account. You can always click the prompt text to copy manually.",
-            "Salin menggunakan pendamping untuk proyek cloud di perangkat dan akun Studio ini. Klik teks prompt untuk menyalin manual kapan saja."))
+        row(tr("Manual mode lasts until the next activation. You can always select a prompt and press Ctrl+C or ⌘C.",
+            "Mode manual berlaku hingga aktivasi berikutnya. Anda selalu dapat memilih prompt lalu menekan Ctrl+C atau ⌘C."))
         row(if verifiedPort then tr("Check connection","Periksa koneksi") else tr("Enable companion","Aktifkan pendamping"),enable,true)
         if not manual then
             row(tr("Use manual copy only","Gunakan salin manual saja"),function()
-                if not valid() then return end
-                plugin:SetSetting(manualCopyKey(user),true)
+                if not valid() or not connected(user) then return end
+                companionLease.manualCopy=true
                 home()
             end)
         end
     else
-        page(tr("DevFlow companion","Pendamping DevFlow"),close,"LOCAL PLACE")
-        note(tr("Without the companion, Save Experience won’t open automatically and the experience picker won’t work. You can still use Studio’s File menu and Home.",
-            "Tanpa pendamping, Save Experience tidak terbuka otomatis dan pemilih experience tidak berfungsi. Menu File dan Home di Studio tetap bisa digunakan."),colors.warning)
+        page(tr("DevFlow companion","Pendamping DevFlow"),close,"DEVFLOW",nil,activationRequired())
+        local intro=row(tr("Copy prompts with one click and open Studio dialogs like Save Experience. You decide when to save.",
+                "Salin prompt dengan satu klik dan buka dialog Studio seperti Save Experience. Anda yang menentukan kapan menyimpan."))
+        inset(intro,0,6)
         row(tr("Enable companion","Aktifkan pendamping"),enable,true)
-        row(tr("Continue without companion","Lanjut tanpa pendamping"),function()
-            if valid() then
-                companionUser,companionLease=nil,nil
-                nextPage()
-            end
-        end)
+        if activationRequired() then
+            local warning=row(activationHint())
+            warning.TextXAlignment,warning.TextColor3=Enum.TextXAlignment.Center,colors.warning
+            inset(warning,0,6).PaddingBottom=UDim.new(0,22)
+        end
+        if #clipboardKey~=64 then
+            row(tr("Standalone plugin: install the paired version for automatic features.",
+                "Plugin mandiri: pasang versi berpasangan untuk fitur otomatis."))
+            row(tr("Continue in manual mode","Lanjut dalam mode manual"),function()
+                if valid() then startSession(nil) end
+            end)
+        end
     end
-    row(tr("How it works & file locations","Cara kerja dan lokasi berkas"),function()
+    utilityRow(tr("How it works & file locations","Cara kerja dan lokasi berkas"),function()
         page(tr("Companion details","Detail pendamping"),home,"DEVFLOW")
         row(back,home)
         files()
@@ -1349,12 +1877,16 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
             row(tr("Checking the connection does not copy anything. Manual copy leaves updates and Team Create available.",
                 "Pemeriksaan koneksi tidak menyalin apa pun. Pembaruan dan Team Create tetap tersedia dalam mode manual."))
         else
-            row(tr("Session mode checks the connection every 20 seconds while this local place is open. Saving stays in your hands. Updates and collaboration use separate modes.",
-                "Mode sesi memeriksa koneksi setiap 20 detik selama place lokal terbuka. Anda sendiri yang menyimpan. Pembaruan dan kolaborasi memakai mode terpisah."))
+            row(tr("Session mode checks the connection every 20 seconds while this place is open. Saving stays in your hands. Updates and collaboration use separate modes.",
+                "Mode sesi memeriksa koneksi setiap 20 detik selama place terbuka. Anda sendiri yang menyimpan. Pembaruan dan kolaborasi memakai mode terpisah."))
         end
     end)
     languageEntry(home,valid)
-    if cloudCurrent then row(back,nextPage) else row(tr("Cancel","Batal"),close) end
+    if cloudCurrent then
+        row(back,nextPage)
+    elseif not activationRequired() then
+        dismissButton(tr("Cancel","Batal"))
+    end
 end
 
 local function existingExperience(previous)
@@ -1584,18 +2116,18 @@ local function newExperience(refresh)
         localWorkspace(returning(localLabel,home),refresh)
     end,true)
     local create = tr("Create a cloud experience","Buat experience di Roblox")
-    row(create,function()
+    utilityRow(create,function()
         cloudExperience(returning(create,home),refresh)
     end)
     local existing = tr("Open an existing experience","Buka experience yang ada")
-    row(existing,function()
+    utilityRow(existing,function()
         existingExperience(returning(existing,home))
     end)
     note(tr("Unpublished places don’t use Team Create drafts.","Place yang belum dipublikasikan tidak menggunakan draf Team Create."))
     updateEntry(home)
     languageEntry(home,function() return RunService:IsEdit() and Project.isLocal(game.GameId,game.PlaceId) end)
-    row(tr("Companion settings","Pengaturan pendamping"),setup)
-    row(tr("Cancel","Batal"),close)
+    utilityRow(tr("Companion settings","Pengaturan pendamping"),setup)
+    dismissButton(tr("Cancel","Batal"))
 end
 
 local function reviewUpgrade(previous)
@@ -1609,7 +2141,7 @@ local function reviewUpgrade(previous)
     row("Back up this place and check scripts that reference ServerStorage.DevFlow.")
     section("What changes")
     row("DevFlow becomes SkillRobloxDevFlow in ServerStorage. History, rules and settings stay in the same folder. This won’t save or publish.")
-    row("Cancel",close)
+    dismissButton(tr("Cancel","Batal"))
     row("Confirm folder migration",function()
         if not RunService:IsEdit() or game.GameId ~= uid or game.PlaceId ~= pid then
             return problem("Target changed. Reopen setup.")
@@ -1618,33 +2150,40 @@ local function reviewUpgrade(previous)
         if not recording then return problem("Studio is busy. Reopen setup later.") end
         local ok, result = pcall(Project.upgrade,Storage,uid,pid,previous,version,environment)
         History:FinishRecording(recording,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
-        if ok then device(result) else problem(result) end
+        if ok then device(result,true) else problem(result) end
     end,true)
 end
 
 -- A save can restart Studio before settings reach the new plugin instance.
 -- Route the first cloud screen from verified project state, not a shared hint.
 local firstCloudScreen = true
-local function show(startup)
+local function show()
     if not RunService:IsEdit() then return end
+    widget.Enabled = true
+    local account=Studio:GetUserId()
+    -- A first save assigns IDs to this same open document. Preserve the verified session.
+    if companionLease and companionLease.user==account and companionLease.place==0
+        and game.GameId>0 and game.PlaceId>0 and (localSetupUser==account or (pendingCreation and pendingCreation.user==account)) then
+        companionLease.universe,companionLease.place=game.GameId,game.PlaceId
+    end
+    if not sessionMatches(account) then
+        companionLease=nil
+        return companionSetup(show)
+    end
+    if startupUpdate(show) then return end
     local setupUser = localSetupUser
     localSetupUser = nil
     local plan = pendingCreation
     pendingCreation = nil
     if Project.isLocal(game.GameId,game.PlaceId) then
-        widget.Enabled = true
-        return companionSetup(function() newExperience(function() show(false) end) end)
+        return newExperience(show)
     end
-    companionUser,companionLease=nil,nil
-    local account=Studio:GetUserId()
     local initial = firstCloudScreen
     firstCloudScreen = false
     local ok, root, legacy, previous = pcall(Project.inspect, Storage,game.GameId,game.PlaceId,true)
-    if startup and ok and root and plugin:GetSetting(key()) == true then return close() end
-    widget.Enabled = true
     if not ok then return problem(root) end
     if previous then return reviewUpgrade(previous) end
-    if root then return device(root) end
+    if root then return device(root,true) end
     if setupUser and (setupUser<=0 or account~=setupUser) then return problem("Studio account changed. Reopen setup.") end
     local suggested
     if plan and not legacy and Studio:GetUserId()==plan.user and game.CreatorId==plan.ownerId
@@ -1654,7 +2193,7 @@ local function show(startup)
     local uid,pid = game.GameId,game.PlaceId
     local function home()
         if game.GameId==uid and game.PlaceId==pid then pendingCreation=plan end
-        show(false)
+        show()
     end
     local use = tr("Use this place","Gunakan place ini")
     local back = tr("Back","Kembali")
@@ -1681,7 +2220,7 @@ local function show(startup)
         if preferred and not restoring then focus(preferred,false) end
         environmentHelp(environment)
         row(back,previous)
-        row(tr("Cancel","Batal"),close)
+        dismissButton(tr("Cancel","Batal"))
     end
     if not legacy and (setupUser or (initial and not plan)) then return environment() end
     page(tr("Is this the right place?","Apakah place ini sudah benar?"),close,"PROJECT SETUP",1)
@@ -1697,7 +2236,7 @@ local function show(startup)
         "Pilih lingkungan untuk ditinjau sebelum penyiapan."))
     row(use,environment,true)
     updateEntry(home)
-    row(tr("Cancel","Batal"),close)
+    dismissButton(tr("Cancel","Batal"))
 end
 
 -- Edit sessions can remain unloaded indefinitely. Observe identity instead.
@@ -1721,14 +2260,13 @@ local function refreshPlaceName(place)
         end
     end)
 end
-local function refresh(manual)
+refresh = function(manual)
     if unloaded or not RunService:IsEdit() then return end
     local universe, place = game.GameId, game.PlaceId
     if not manual and lastUniverse ~= nil then
         if universe == lastUniverse and place == lastPlace then return end
         if not widget.Enabled then
             localSetupUser,pendingCreation=nil,nil
-            return
         end
     end
     lastUniverse, lastPlace = universe, place
@@ -1738,10 +2276,10 @@ local function refresh(manual)
         page(tr("Waiting for Studio","Menunggu Studio"))
         row(tr("Setup continues automatically when both the experience ID and place ID are available.",
             "Penyiapan berlanjut otomatis saat ID experience dan ID place tersedia."))
-        row(tr("Cancel","Batal"),close)
+        dismissButton(tr("Cancel","Batal"))
         return
     end
-    local ok, message = pcall(show,not manual)
+    local ok, message = pcall(show)
     if not ok then
         warn("[Skill Roblox DevFlow] Setup failed: "..tostring(message))
         widget.Enabled = true
@@ -1762,39 +2300,34 @@ end
 local click = toggle.Click:Connect(function()
     if widget.Enabled then close() else refresh(true) end
 end)
+-- Studio owns the title-bar X. Also handle a dock tab being hidden without
+-- calling BindToClose, preserving the current activation or retry page.
+local visibilityChanged=widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+    if not unloaded and not widget.Enabled and activationRequired() then
+        widget.Enabled=true
+        if companionLease then refresh(true) else updateStatus() end
+    end
+end)
+widget:BindToClose(function()
+    if not activationRequired() then return close() end
+    task.defer(function()
+        if not unloaded and not widget.Enabled and activationRequired() then
+            widget.Enabled=true
+            if companionLease then refresh(true) else updateStatus() end
+        end
+    end)
+end)
 local universeChanged = game:GetPropertyChangedSignal("GameId"):Connect(schedule)
 local placeChanged = game:GetPropertyChangedSignal("PlaceId"):Connect(schedule)
 plugin.Unloading:Once(function()
     unloaded = true
-    companionUser,companionLease=nil,nil
+    themeChanged:Disconnect()
+    footerResized:Disconnect()
+    visibilityChanged:Disconnect()
+    widget:BindToClose()
+    companionLease=nil
     click:Disconnect()
     universeChanged:Disconnect()
     placeChanged:Disconnect()
 end)
 schedule()
-task.defer(function()
-    if unloaded or not autoEnabled() then return end
-    local last = tonumber(plugin:GetSetting("DevFlowChecked")) or 0
-    local recent = last<=os.time() and os.time()-last<86400
-    local cached = if recent then plugin:GetSetting("DevFlowStable") else nil
-    if recent and not cached then return end
-    local initial,visible = choices,widget.Enabled
-    checking = true
-    local ok,result = pcall(checkStable,cached)
-    checking = false
-    if unloaded then return end
-    if not ok and not recent then
-        plugin:SetSetting("DevFlowChecked",os.time())
-        plugin:SetSetting("DevFlowStable",false)
-    end
-    if ok then latest = result end
-    if waitingForCheck then waitingForCheck(ok) end
-    if not ok then return end
-    if not notify() then return end
-    if updateButton and updateButton.Parent then
-        updateButton.Text = updateLabel()
-    elseif not visible and not widget.Enabled and choices==initial then
-        widget.Enabled = true
-        updates(close)
-    end
-end)

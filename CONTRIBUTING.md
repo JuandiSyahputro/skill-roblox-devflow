@@ -43,6 +43,8 @@ Remove personal details and private project data. If the issue could expose data
 
 ## Check your work
 
+**Release requirement:** Before tagging or publishing, require a successful [Windows release readiness](docs/validation.md#windows-release-sign-off) job for the exact release commit. A green push or pull request alone is insufficient.
+
 For documentation, preview the Markdown and follow the links. For code changes, use Python 3.9+ and the [Luau CLI](https://github.com/luau-lang/luau/releases). Run these commands from the repository root:
 
 ```sh

@@ -97,11 +97,15 @@ List the Roblox Studio places you can see in Edit mode. Don't change anything.
 
 ## Your first project
 
-Choose the row that matches what you see in Studio:
+The **Light / Dark** switch is in the footer on every screen. DevFlow starts with the system appearance detected at installation, then follows macOS or Windows while connected. Before reconnecting it uses the last known appearance. If no system preference is available, it uses Studio’s theme. Choosing either mode saves that choice across places on this device.
+
+Each time you open a place, choose **Enable companion** first. The header shows **Inactive** in red, **Checking…** in amber and **Active** in green. The managed panel stays open until the place and clipboard checks pass. If verification fails, follow the launcher instructions and choose **Retry connection**. A lost connection brings the panel back. The unpaired standalone plugin offers **Continue in manual mode** instead of automatic features.
+
+After connecting, choose the row that matches what you see in Studio:
 
 | Your starting point | What to do in the wizard |
 | --- | --- |
-| **New Baseplate** | Choose **Enable companion** or **Continue without companion**, then **Continue developing locally → Start a new workspace**. With the paired helper, keep Studio in front to open **Save Experience**. Otherwise use **File → Save to Roblox**. Click **Save** in Studio. When both IDs arrive, choose **SINGLE**, **ALPHA**, **BETA** or **PRODUCTION**. Use **Help** to compare them. Review the place IDs and choose **Confirm setup** to install the rules. |
+| **New Baseplate** | Choose **Continue developing locally → Start a new workspace**. With the paired helper, keep Studio in front to open **Save Experience**. Otherwise use **File → Save to Roblox**. Click **Save** in Studio. When both IDs arrive, choose **SINGLE**, **ALPHA**, **BETA** or **PRODUCTION**. Use **Help** to compare them. Review the place IDs and choose **Confirm setup** to install the rules. |
 | **Offline notes only** | Save the local place file in Studio and ask your agent to create a local workspace. Keep its folder path and 32-character ID. |
 | **Returning to local work** | Open the saved place file. Choose **Continue developing locally → Resume a workspace**, paste the ID from the last folder in the workspace path, and send the prompt. Confirm the folder with your agent before resuming. |
 | **Switch from a local place to a cloud place** | Choose **Open an existing experience** → **Select Owner** → **Select Experience** → **Place** → **Open**. Follow [place picker setup](#place-picker) first. |
@@ -114,7 +118,7 @@ Choose the row that matches what you see in Studio:
 
 The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
 
-Configured places open to **Project overview**. Under **Workspace → Companion settings**, choose **Enable companion** to verify the connection without writing to the clipboard. **Use manual copy only** turns off automatic prompt copying for this Studio account across cloud projects on this device. You can also inspect file locations or change the language here.
+Configured places continue to **Project overview** after activation. Each successful activation turns on Smart Clipboard. The text above each **Copy** button shows the current mode, confirms a successful copy, or explains when to press Ctrl+C or ⌘C. Under **Workspace → Companion settings**, **Use manual copy only** applies to the current session until you activate the companion again.
 
 Already verified this workspace? Choose **Already checked — dismiss reminder**. This only hides the startup reminder for this account and place. Use **Check this device** again after changing computers or installations. Choose **Bahasa Indonesia** or **English** on the overview to switch the dashboard, device checks, recovery and release guidance.
 
@@ -131,6 +135,10 @@ On new development profiles, assisted commits require approval and verified chan
 
 ## Update DevFlow
 
+After Companion activation (or standalone manual entry), DevFlow checks the stable release before reviewing shared project rules. Daily checks reuse a result for 24 hours. **Remind me later** pauses the startup prompt for that version for 24 hours. Offline checks let setup continue. A previously verified download opens the installation review directly.
+
+Tool installation and [project rules migration](docs/configuration.md#shared-rules) require separate decisions. Reopen **Project rules** from Preferences to review deferred changes or roll back the last migration.
+
 Open **DevFlow updates → Check now**. When a newer stable release is available, **Download Now** uses the paired [update companion](#optional-update-companion) to save the verified ZIP in your home folder’s `Downloads` directory. No AI agent or installation is required to download the ZIP this way. If the companion is unavailable, check Downloads first, then copy the GitHub link into your browser if needed. Standalone plugins offer **Download from GitHub** for manual download.
 
 After downloading, review the scope and choose **Install Now**. This rechecks the latest release and installs from the existing ZIP. **Exclude workspaces** limits the update to the global tools and plugin. **Later** returns to the update page, where **Review downloaded ZIP** resumes installation for the same release. Save your work and restart Studio after verification. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
@@ -141,13 +149,15 @@ On an unpublished place, choose **Bahasa Indonesia** or **English** and see **Ho
 
 For manual startup, run `python3 automation/clipboard.py --places-session` (Windows: `py -3 automation\clipboard.py --places-session`) from the installed skill folder. Stop other manual modes first; they share a port. Allow `localhost:48763` if prompted and choose **Retry connection** within three minutes.
 
-Session mode exits about a minute after the last connected local place stops checking in. Closing only the plugin panel does not close the place. Manual `--places` mode requires Ctrl+C. Opening **Save Experience** uses the English Studio File menu and desktop accessibility, and does not require a second window. For **Open an existing experience**, keep exactly one other Studio window on the **Start Page** with the same account. Studio MCP lists personal and group experiences there.
+Session mode exits about a minute after the last connected place stops checking in. Closing only the plugin panel does not close the place. Manual `--places` mode requires Ctrl+C. Opening **Save Experience** uses the English Studio File menu and desktop accessibility, and does not require a second window. For **Open an existing experience**, keep exactly one other Studio window on the **Start Page** with the same account. Studio MCP lists personal and group experiences there.
 
 Choose an owner, experience and place. **Back** leaves the current place open. **Open** requests a switch in the initiating window. If Studio closes that window, the helper uses the same Start Page that supplied the choices. Handle Studio's save prompt yourself. The helper checks the destination IDs and reports the result in its terminal. If interrupted, inspect Studio before continuing. Choices expire after five minutes. Already-open destinations are blocked. Stop the picker with Ctrl+C. Without the helper, save your local work and open the place from Studio Home.
 
 ## Optional update companion
 
 For one-click downloads or direct installation from Studio, use the managed plugin and run the following command from the installed skill folder. **Ask my agent to update** remains an optional review path.
+
+Use the on-demand places companion on port 48764 alongside the update helper on 48763. If you use manual `--places` or `--places-session`, it occupies 48763; use the GitHub link or the agent update path instead.
 
 | Computer | Command |
 | --- | --- |

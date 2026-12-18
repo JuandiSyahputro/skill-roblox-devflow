@@ -27,11 +27,13 @@ end
 local requests = {}
 local clipboardWrites,copyOffline={},false
 local checks,updatesSent = 0,0
-local downloads=0
+local downloads,offline=0,false
 local futureVersion = "99.10.0"
 local remoteVersion = futureVersion
 local pickerCalls = {}
-local connections = 0
+local connections,placesOffline = 0,false
+local manualPlaces=false
+local appearance="dark"
 local dialogRequests, installs = 0,0
 local saveMarker
 local syncCalls,teamOn,draftsOn={},true,true
@@ -62,11 +64,12 @@ function game:RequestAsync(request)
         return {Success=true,StatusCode=200,Body={proof=string.rep("b",32),team=teamOn,drafts=draftsOn}}
     end
     if request.Url:find("/v1/places") then
-        if request.Body=="303 connect -" then
+        if request.Body==tostring(game:GetUserId()).." connect -" then
             connections+=1
-            if request.Url:find(":48763/") then error("Manual helper offline") end
-            assert(request.Url:find(":48764/"))
-            return {Success=true,StatusCode=200,Body={proof=string.rep(if connections==2 then "x" else "b",32),places=true,session=true}}
+            if placesOffline then error("Lost connection") end
+            if not manualPlaces and request.Url:find(":48763/") then error("Manual helper offline") end
+            assert(request.Url:find(if manualPlaces then ":48763/" else ":48764/"))
+            return {Success=true,StatusCode=200,Body={proof=string.rep(if connections==2 then "x" else "b",32),places=true,session=true,appearance=appearance}}
         end
         assert(request.Url:find(":48764/"))
         if request.Body=="303 save "..string.rep("c",32) then
@@ -88,6 +91,7 @@ function game:RequestAsync(request)
     end
     if request.Method=="GET" then
         checks+=1
+        if offline then error("Offline") end
         return {Success=true,Body="release"}
     elseif request.Url:find("/v1/update") then
         if request.Body==futureVersion.." "..string.rep("c",64).." download" then
@@ -111,6 +115,17 @@ end
 function game:GetService() return self end
 function game:GetPropertyChangedSignal(key) return ids[key] end
 local widget, click = {Enabled=false}, signal()
+local visibilityChanged=signal()
+function widget:GetPropertyChangedSignal(property)
+    assert(property=="Enabled")
+    return visibilityChanged
+end
+function widget:BindToClose(callback) self.onClose=callback end
+local function nativeClose()
+    widget.onClose()
+    widget.Enabled=false
+    flush()
+end
 local plugin = {Unloading=signal()}
 function plugin:CreateToolbar() return self end
 function plugin:CreateButton() return {Click=click} end
@@ -121,7 +136,8 @@ function plugin:CreateDockWidgetPluginGuiAsync(id)
     if id:find("DevFlowSave") then saveMarker=marker end
     return marker
 end
-local settings = {}
+-- A stale manual-only preference from a previous release must not disable a new session.
+local settings = {DevFlowManualCopy_303=true}
 function plugin:GetSetting(name) return settings[name] end
 function plugin:SetSetting(name,value)
     settings[name]=value
@@ -129,11 +145,20 @@ function plugin:SetSetting(name,value)
 end
 local function noop() end
 local script = {}
-local configured,inspectError
+local configured,inspectError,pendingRules,incompatible,ruleWrites
 function game:TryBeginRecording() return "setup" end
 function game:FinishRecording(recording) assert(recording=="setup") end
 local function require()
-    return {isLocal=function(u,p) return u==0 and p==0 end, create=function(storage,u,p,env,adopt)
+    return {rulesVersion="1.1.0",compatible=function() return not incompatible end,
+        rulesPlan=function(root)
+            return {compatible=not incompatible,pending=pendingRules,environment=root:GetAttribute("Environment"),items={}}
+        end,
+        migrateRules=function(_,uid,pid,plan,user)
+            assert(uid==101 and pid==505 and user==303 and plan.pending and plan.environment=="PRODUCTION")
+            pendingRules=false
+            ruleWrites=(ruleWrites or 0)+1
+        end,
+        isLocal=function(u,p) return u==0 and p==0 end, create=function(storage,u,p,env,adopt)
         assert(not configured and u==game.GameId and p==game.PlaceId and u>0 and p>0 and not adopt)
         installs+=1
         configured={Parent=game,GetAttribute=function(_,k) return if k=="Environment" then env else "0.0.0" end}
@@ -148,10 +173,16 @@ local Enum = setmetatable({CreatorType={Group="Group",User="User"},KeyCode={Up=1
 local stubs = {new=function(x,y) return {X=x,Y=y} end,zero={X=0,Y=0},fromScale=noop,fromRGB=noop,fromHex=function(hex) return hex end}
 local DockWidgetPluginGuiInfo, UDim2, UDim, Color3, Vector2 = stubs, stubs, stubs, stubs, stubs
 local objects = {}
+local function companionStatus()
+    for _,item in objects do
+        if item.Name=="CompanionStatus" then return item end
+    end
+end
 local Instance = {}
 function Instance.new(kind)
-    local obj = {kind=kind,Activated=signal(),InputBegan=signal(),Focused=signal(),SelectionChanged=signal(),
-        AbsolutePosition={Y=0}, AbsoluteSize={Y=44}, AbsoluteWindowSize={Y=300}}
+    local obj = {kind=kind,ClassName=kind,Activated=signal(),InputBegan=signal(),Focused=signal(),SelectionChanged=signal(),
+        MouseEnter=signal(),MouseLeave=signal(),
+        AbsolutePosition={Y=0}, AbsoluteSize={X=320,Y=44}, AbsoluteWindowSize={Y=300}}
     function obj:CaptureFocus()
         self.active=true
         if self.Focused.fire then self.Focused.fire() end
@@ -176,17 +207,47 @@ end
 local function buttons()
     local result = {}
     for _,item in objects do
-        if item.Parent and item.kind=="TextButton" then table.insert(result,item) end
+        if item.Parent and item.Parent.Name~="Appearance" and item.kind=="TextButton" then table.insert(result,item) end
     end
     return result
 end
+local studioShade=0.1
+local themes={ThemeChanged=signal(),Theme={GetColor=function() return {R=studioShade,G=studioShade,B=studioShade} end}}
+local function named(name)
+    for _,item in objects do
+        if item.Parent and item.Name==name then return item end
+    end
+    error("Missing "..name)
+end
 local function boot()
+    local function settings() return {Studio=themes} end
     -- INSERT_PLUGIN
 end
 boot()
 flush()
-assert(widget.Enabled and #buttons()==5 and checks==1 and connections==0)
+assert(widget.Enabled and #buttons()==(if managed then 3 else 5) and checks==0 and connections==0)
 local localButton = buttons()[2]
+local modeCount=0
+for _,child in named("Appearance"):GetChildren() do
+    if child.kind=="TextButton" then modeCount+=1 end
+end
+assert(modeCount==2 and named("Appearance_dark").Text=="Dark")
+assert(named("Appearance_dark").BackgroundTransparency==0 and settings.DevFlowAppearance==nil)
+local darkCanvas=named("Page").BackgroundColor3
+local darkHeader=named("Project").BackgroundColor3
+studioShade=0.9
+themes.ThemeChanged.fire()
+assert(named("Appearance_light").BackgroundTransparency==0 and named("Page").BackgroundColor3=="F1F4F8")
+local helpIndex=if managed then 2 else 3
+assert(buttons()[1].BackgroundColor3=="39629C" and buttons()[helpIndex].Parent==buttons()[helpIndex+1].Parent)
+assert(named("Divider").Parent==buttons()[helpIndex].Parent and named("Divider").BackgroundColor3=="D7DFE9")
+assert(named("Project").BackgroundColor3~=darkHeader and named("Page").BackgroundColor3~=darkCanvas)
+assert(buttons()[2]==localButton and connections==0)
+local original=localButton.BackgroundColor3
+localButton.MouseEnter.fire()
+assert(localButton.BackgroundColor3~=original and connections==0)
+localButton.MouseLeave.fire()
+assert(localButton.BackgroundColor3==original)
 ids.GameId.fire()
 flush()
 assert(buttons()[2]==localButton)
@@ -208,26 +269,40 @@ do
     selectRow("Enable companion")
     if managed then
         selectRow("Retry connection")
+        assert(checks==1 and downloads==0)
+        selectRow("Remind me later")
+        assert(settings.DevFlowReminder.version==futureVersion and settings.DevFlowReminder.untilTime>os.time()+86390)
         assert(heartbeat and connections==4)
+        assert(named("Appearance_dark").BackgroundTransparency==0 and settings.DevFlowAppearance==nil)
+        appearance="light"
         heartbeat()
+        assert(named("Appearance_light").BackgroundTransparency==0 and settings.DevFlowSystemAppearance=="light")
         assert(connections==5 and dialogRequests==0)
+        appearance=nil
+        studioShade=0.1
+        heartbeat()
+        assert(named("Page").BackgroundColor3==darkCanvas and settings.DevFlowSystemAppearance=="")
+        studioShade=0.9
+        themes.ThemeChanged.fire()
+        assert(named("Page").BackgroundColor3=="F1F4F8")
+        appearance="light"
         selectRow("Companion settings")
     else
         selectRow("Back")
         assert(connections==0)
     end
     selectRow("Bahasa Indonesia")
-    selectRow("Lanjut tanpa pendamping")
-    selectRow("Lanjut secara lokal")
-    selectRow("Buat workspace baru")
-    assert(dialogRequests==0)
-    selectRow("Kembali")
-    selectRow("Kembali")
+    assert(named("Appearance_light").Text=="Terang" and named("Appearance_dark").Text=="Gelap")
     if managed then
-        heartbeat()
-        assert(connections==5)
-        selectRow("Pengaturan pendamping")
         selectRow("Aktifkan pendamping")
+    else
+        selectRow("Lanjut dalam mode manual")
+        selectRow("Ingatkan nanti")
+        selectRow("Lanjut secara lokal")
+        selectRow("Buat workspace baru")
+        assert(dialogRequests==0)
+        selectRow("Kembali")
+        selectRow("Kembali")
     end
     selectRow("Lanjut secara lokal")
     assert(#buttons()==3 and buttons()[1].Text=="Buat workspace baru")
@@ -336,13 +411,28 @@ assert(field("CloudName")==name and #requests==0)
 buttons()[2].Activated.fire()
 flush()
 assert(field("ExperienceName").Text=="Pulau 🌴")
+do
+    local fieldBefore=field("ExperienceName")
+    local before=connections
+    named("Appearance_dark").Activated.fire()
+    assert(settings.DevFlowAppearance=="dark" and named("Page").BackgroundColor3==darkCanvas)
+    assert(named("Project").BackgroundColor3==darkHeader)
+    assert(field("ExperienceName")==fieldBefore and fieldBefore.Text=="Pulau 🌴" and connections==before)
+    named("Appearance_light").Activated.fire()
+    assert(settings.DevFlowAppearance=="light" and named("Page").BackgroundColor3=="F1F4F8")
+    named("Appearance_dark").Activated.fire()
+end
 assert(buttons()[1].Text=="Island Team · 404" and buttons()[2].Text=="BETA")
 buttons()[4].Activated.fire()
 game.CreatorId,game.CreatorType=404,if managed then "Group" else "User"
 game.GameId=101
 ids.GameId.fire()
 flush()
-assert(#buttons()==1 and buttons()[1].Text=="Cancel")
+if managed then
+    assert(#buttons()==0)
+else
+    assert(#buttons()==1 and buttons()[1].Text=="Cancel")
+end
 game.PlaceId=202
 ids.PlaceId.fire()
 flush()
@@ -375,7 +465,12 @@ flush()
 press(Enum.KeyCode.Down)
 assert(buttons()[1].BackgroundColor3==normal and buttons()[2].BackgroundColor3==selected)
 press(Enum.KeyCode.Down)
-assert(buttons()[2].BackgroundColor3==normal and buttons()[3].BackgroundColor3==selected)
+local cancel=buttons()[3]
+local focused=false
+for _,child in cancel:GetChildren() do
+    if child.kind=="UIStroke" and child.Enabled and child.Thickness==2 then focused=true end
+end
+assert(buttons()[2].BackgroundColor3==normal and focused and cancel.BackgroundColor3~=selected)
 assert(#requests==0)
 press(Enum.KeyCode.Up)
 press(Enum.KeyCode.Up)
@@ -400,9 +495,10 @@ game.GameId,game.PlaceId=0,0
 ids.GameId.fire()
 ids.PlaceId.fire()
 flush()
-assert(not widget.Enabled)
+assert(widget.Enabled and buttons()[1].Text=="Enable companion")
 click.fire()
-assert(widget.Enabled and #buttons()==5)
+click.fire()
+assert(widget.Enabled and buttons()[1].Text=="Enable companion")
 local profile="ALPHA"
 assert(placeHeader.Text=="Place1")
 configured = {Parent=game,GetAttribute=function(_,key) return if key=="Environment" then profile else "0.0.0" end}
@@ -421,6 +517,56 @@ local function visible(text)
         if item.Parent and item.Text == text then return true end
     end
     return false
+end
+local function enterPlace()
+    local writes,dialogs=#clipboardWrites,dialogRequests
+    assert(widget.Enabled and visible("DevFlow companion") and not visible("Project overview"))
+    assert(visible("Enable the companion before you can close this panel.")==managed)
+    assert(not visible("Continue without companion") and not visible("Where do you want to work?"))
+    if managed then
+        assert(not visible("Continue in manual mode"))
+        choose("Enable companion")
+    else
+        choose("Continue in manual mode")
+    end
+    assert(#clipboardWrites==writes and dialogRequests==dialogs)
+end
+if managed then
+    assert(visible("Companion: Inactive") and companionStatus().TextColor3=="DE9994" and not visible("Cancel"))
+    widget.Enabled=false
+    visibilityChanged.fire()
+    assert(widget.Enabled and not visible("Close"))
+    nativeClose()
+    click.fire()
+    assert(widget.Enabled and visible("Enable companion"))
+    copyOffline=true
+    choose("Enable companion")
+    assert(visible("Retry connection") and not visible("Project overview"))
+    nativeClose()
+    assert(widget.Enabled and visible("Retry connection") and visible("Companion: Inactive"))
+    choose("Back")
+    copyOffline=false
+end
+enterPlace()
+if managed then
+    assert(visible("Companion: Active") and companionStatus().TextColor3=="8EC9B1")
+    assert(not visible("Enable the companion before you can close this panel."))
+    nativeClose()
+    assert(not widget.Enabled)
+    click.fire()
+    local beforeRenewal=connections
+    heartbeat()
+    assert(connections==beforeRenewal+1 and visible("Project overview"))
+    assert(named("Appearance_dark").BackgroundTransparency==0 and named("Page").BackgroundColor3==darkCanvas)
+    nativeClose()
+    placesOffline=true
+    heartbeat()
+    assert(widget.Enabled and visible("Companion: Inactive") and visible("Enable companion"))
+    nativeClose()
+    assert(widget.Enabled)
+    placesOffline=false
+    enterPlace()
+    assert(visible("Companion: Active"))
 end
 choose("Update available  ·  v"..futureVersion)
 choose("View changelog")
@@ -459,7 +605,7 @@ if managed then
     choose("Exclude workspaces")
     choose("Install Now")
     assert(visible("Update verified") and updatesSent==1 and downloads==2 and not settings.DevFlowDownloaded)
-    choose("Done")
+    choose("Continue for now")
 else
     choose("Download from GitHub")
     assert(visible("Select download link") and downloads==0 and updatesSent==0)
@@ -470,6 +616,10 @@ else
     choose("Back")
 end
 assert(visible("Project overview") and buttons()[1].Text=="Check this device")
+assert(buttons()[3].Parent.Name=="ProjectTools" and buttons()[4].Parent==buttons()[3].Parent)
+assert(buttons()[5].Parent==buttons()[7].Parent and buttons()[7].Parent~=buttons()[8].Parent)
+assert(buttons()[8].Parent==buttons()[9].Parent and buttons()[8].Parent.Name=="Navigation")
+assert(visible("Preferences") and visible("Workspace"))
 do
     local writes,placeChecks=#clipboardWrites,connections
     choose("Companion settings")
@@ -480,17 +630,24 @@ do
         assert(visible("Manual copy · Ctrl+C or ⌘C"))
         choose("Back")
         choose("Check this device")
+        assert(visible("Manual copy: select the prompt and press Ctrl+C or ⌘C."))
         choose("Copy")
         assert(visible("Press Ctrl+C or ⌘C"))
+        assert(visible("Manual copy is on. Press Ctrl+C or ⌘C."))
         flush()
         choose("Back")
         choose("Companion settings")
         copyOffline=true
         choose("Enable companion")
-        assert(visible("Retry connection") and settings.DevFlowManualCopy_303)
+        assert(visible("Retry connection") and #clipboardWrites==writes)
+        assert(visible("Companion: Inactive"))
+        nativeClose()
+        assert(widget.Enabled and visible("Retry connection"))
         copyOffline=false
         choose("Retry connection")
-        assert(visible("Connection verified · localhost:48764") and not settings.DevFlowManualCopy_303)
+        assert(connections==placeChecks+2)
+        placeChecks=connections
+        assert(visible("Connection verified · localhost:48764") and visible("Use manual copy only"))
     else
         choose("Enable companion")
         assert(visible("This standalone plugin needs a paired installation. Follow INSTALL.md, then restart Studio."))
@@ -536,6 +693,7 @@ local beforeManual=#clipboardWrites
 copyOffline=true
 choose("Copy")
 assert(visible("Press Ctrl+C or ⌘C"))
+if managed then assert(visible("Automatic copy failed. Press Ctrl+C or ⌘C.")) end
 flush()
 assert(selectedPrompt():find("workspace") and #clipboardWrites==beforeManual)
 copyOffline=false
@@ -551,7 +709,15 @@ for _,action in {"combined","AutoCommit","AutoSave","combined"} do
     assert(button.Text=="Copy")
     button.Activated.fire()
     assert(button.Text==(if managed then "Copied!" else "Press Ctrl+C or ⌘C"))
+    local notice
+    for _,item in objects do
+        if item.Parent==button.Parent and item.Name=="CopyStatus" and item.LayoutOrder==button.LayoutOrder-1 then
+            notice=item
+        end
+    end
+    assert(notice and notice.Text==(if managed then "Prompt copied to the clipboard." else "Manual copy is on. Press Ctrl+C or ⌘C."))
     flush()
+    if managed then assert(notice.Text=="Smart Clipboard is on. Click Copy to copy this prompt.") end
     local text=selectedPrompt()
     if managed then assert(clipboardWrites[#clipboardWrites]==text) else assert(#clipboardWrites==0) end
     assert(text:find("ALPHA, universe 101, place 202 and Studio user 303"))
@@ -578,7 +744,7 @@ assert(not visible("Preview release notes"))
 choose("Release Manager")
 assert(visible("No recorded releases yet."))
 choose("Compare ALPHA → BETA")
-assert(visible("ALPHA v0.0.0 → BETA"))
+assert(visible("From") and visible("ALPHA v0.0.0") and visible("To") and visible("BETA"))
 choose("Back")
 choose("Rollback guidance")
 choose("Back")
@@ -598,10 +764,21 @@ assert(not visible("Drafts Mode: Not checked"))
 choose("Check this device")
 game.userId=404
 choose("Done on this device")
-assert(not plugin.acknowledged and visible("Close"))
-choose("Close")
+assert(not plugin.acknowledged)
+if managed then
+    assert(not visible("Close") and not visible("Cancel"))
+    choose("Return to companion setup")
+else
+    choose("Close")
+end
 game.userId=303
-click.fire()
+if managed then
+    assert(widget.Enabled and visible("Enable companion"))
+    choose("Enable companion")
+    enterPlace()
+else
+    click.fire()
+end
 local copies = #requests
 choose("Check this device")
 choose("Copy")
@@ -648,6 +825,7 @@ choose("Kembali")
 choose("Periksa perangkat ini")
 assert(visible("Persyaratan perangkat") and visible("Prompt untuk agen AI"))
 choose("Salin")
+if managed then assert(visible("Prompt tersalin ke papan klip.")) end
 flush()
 assert(selectedPrompt():find("universe 101, place 202") and selectedPrompt():find("bahasa Indonesia"))
 if managed then assert(clipboardWrites[#clipboardWrites]==selectedPrompt()) end
@@ -657,8 +835,10 @@ plugin.Unloading.fire()
 objects = {}
 boot()
 flush()
-assert(not widget.Enabled, "Acknowledged account should start quietly")
-click.fire()
+assert(widget.Enabled and visible("Pendamping DevFlow") and not visible("Ringkasan proyek"))
+assert(named("Appearance_dark").BackgroundTransparency==0 and named("Page").BackgroundColor3==darkCanvas)
+assert(visible("Aktifkan pendamping terlebih dahulu agar Anda dapat menutup panel ini.")==managed)
+choose(if managed then "Aktifkan pendamping" else "Lanjut dalam mode manual")
 assert(visible("Ringkasan proyek") and not visible("Selesai di perangkat ini"))
 choose("English")
 assert(visible("Project overview") and not visible("Already checked — dismiss reminder"))
@@ -666,6 +846,23 @@ game.PlaceId=505
 ids.PlaceId.fire()
 flush()
 assert(visible("Place 505") and not visible("Harbor Circuit"))
+profile,pendingRules="PRODUCTION",true
+enterPlace()
+assert(visible("Project rules update available") and not visible("Confirm rules update · PRODUCTION"))
+choose("Review changes")
+assert(visible("Confirm rules update · PRODUCTION") and not ruleWrites)
+choose("Later")
+assert(not ruleWrites and visible("Project overview"))
+choose("Project rules")
+choose("Review changes")
+choose("Confirm rules update · PRODUCTION")
+assert(ruleWrites==1 and not pendingRules)
+profile,incompatible="ALPHA",true
+choose("AutoCommit & AutoSave")
+assert(visible("Newer DevFlow required") and not visible("Release Manager"))
+incompatible=false
+choose("Close")
+click.fire()
 assert(visible("Already checked — dismiss reminder"))
 choose("Remind me next time")
 assert(not settings.SkillRobloxDevFlowV2_101_505_303)
@@ -675,6 +872,7 @@ assert(settings.SkillRobloxDevFlowV2_101_505_303 and visible("Project overview")
 choose("Close")
 game.userId=404
 click.fire()
+enterPlace()
 assert(visible("Already checked — dismiss reminder"))
 choose("Remind me next time")
 inspectError="Ambiguous object: Configuration"
@@ -684,7 +882,7 @@ inspectError,configured,game.userId=nil,nil,303
 game.GameId,game.PlaceId=0,0
 ids.GameId.fire()
 flush()
-choose("Continue without companion")
+enterPlace()
 choose("Continue developing locally")
 choose("Start a new workspace")
 game.PlaceId=808
@@ -713,6 +911,7 @@ configured=nil
 game.PlaceId=809
 ids.PlaceId.fire()
 flush()
+enterPlace()
 assert(installs==1 and visible("Use this place"))
 assert(not visible("Start a new workspace"))
 local priorRequests=dialogRequests
@@ -725,7 +924,7 @@ choose("Cancel")
 assert(dialogRequests==priorRequests)
 game.GameId,game.PlaceId=0,0
 click.fire()
-choose("Continue without companion")
+enterPlace()
 choose("Continue developing locally")
 choose("Start a new workspace")
 plugin.Unloading.fire()
@@ -734,6 +933,9 @@ game.GameId,game.PlaceId=901,902
 settings={}
 boot()
 flush()
+enterPlace()
+assert(visible("Update available") and not visible("Choose an environment"))
+choose("Remind me later")
 assert(visible("Choose an environment") and not visible("Use this place") and installs==1)
 choose("Back")
 assert(visible("Use this place") and #buttons()==3 and installs==1)
@@ -746,4 +948,35 @@ choose("SINGLE  ·  One place for development")
 choose("Confirm setup")
 assert(installs==2 and configured:GetAttribute("Environment")=="SINGLE")
 plugin.Unloading.fire()
-assert(not ids.GameId.fire and not ids.PlaceId.fire and not click.fire)
+if managed then
+    objects={}
+    settings={DevFlowDownloaded=futureVersion..":"..string.rep("c",64)}
+    boot()
+    flush()
+    enterPlace()
+    assert(visible("Install Now") and not visible("Project overview"))
+    choose("Later")
+    assert(visible("Project overview"))
+    plugin.Unloading.fire()
+    objects,settings,manualPlaces={},{},true
+    boot()
+    flush()
+    enterPlace()
+    assert(visible("Download from GitHub") and not visible("Download Now"))
+    local before=downloads
+    choose("Download from GitHub")
+    assert(visible("Select download link") and downloads==before)
+    choose("Back")
+    choose("Remind me later")
+    assert(visible("Project overview"))
+    plugin.Unloading.fire()
+    manualPlaces=false
+end
+objects,settings,offline={},{},true
+boot()
+flush()
+enterPlace()
+assert(visible("Project overview") and settings.DevFlowStable==false)
+plugin.Unloading.fire()
+assert(not ids.GameId.fire and not ids.PlaceId.fire and not click.fire and not visibilityChanged.fire)
+assert(not themes.ThemeChanged.fire)

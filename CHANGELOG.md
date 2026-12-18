@@ -12,6 +12,20 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.18.0 — Companion first and shared rules (unreleased)
+
+- Accept verified installations written by older updaters without appearance metadata. Fall back to the Studio theme if the Windows app preference becomes unavailable.
+- Check stable releases after activation, before project rules. Defer a release for 24 hours, resume a verified download or restart after installation.
+- Review shared rules separately. Preserve custom text, back up managed rules before approved changes, and review rollback from Project rules. Pause automation for newer requirements.
+
+- Each activation enables Smart Clipboard. A status line above each prompt’s **Copy** button confirms success or explains how to copy manually. Manual-only mode lasts until the next activation.
+- The footer offers **Light / Dark** (**Terang / Gelap**). The default follows the system until you choose a mode. Switching keeps the current screen, scroll position and form values.
+- Studio Slate pairs mist gray and graphite themes with blue actions, grouped navigation, compact project tools, labeled setup steps, version comparisons and distinct prompt fields.
+- Every managed place opens with **Enable companion**, including configured cloud projects with dismissed device reminders. The wizard verifies the paired place and clipboard connections before continuing.
+- The header shows red **Inactive**, amber **Checking…** or green **Active**. The managed panel stays open until connected and returns if the connection drops.
+- Reopening the panel in the same connected place does not repeat activation. The first save can assign cloud IDs without interrupting setup. Opening another place requires a new connection.
+- Standalone plugins explain their pairing requirement and keep a manual-only path.
+
 ## 2.16.0 — Windows on-demand companion
 
 - Opt in once per Windows account to start the launcher at sign-in. **Enable companion** and **Copy** can then wake the paired helper without a terminal.

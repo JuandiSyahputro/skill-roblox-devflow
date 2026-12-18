@@ -1,6 +1,35 @@
 # Validation and troubleshooting
 
-### Windows on-demand launcher · v2.16.0
+## Windows release sign-off
+
+1. Check the candidate's full commit SHA and the `tests (windows-latest)` job. Require a successful run including the native smoke check, PowerShell tests and package build.
+2. Install that exact revision in a disposable Windows profile. Complete the Windows checks below, including the launcher and Studio desktop checks. Record the SHA, Windows and Studio builds, Python version, locale, scaling and per-check results. Keep credentials, pairing receipts and private place IDs out of evidence.
+3. Once the workflow is available on the default branch, choose **Actions → Check Skill Roblox DevFlow → Run workflow** on the tested revision. Enter the full SHA, builds and a sanitized evidence reference. Confirm live success only after every check passes. The workflow reruns the matrix and checks the attestation against the commit.
+4. Require a successful **Windows release readiness** job before tagging or publishing. A skipped job is not approval. A different commit needs fresh evidence. This workflow records readiness only; manual publishing is a separate maintainer action.
+
+### Windows 2.18.0 validation
+
+Run `py -3 -m unittest discover -s tests -v` with `luau.exe` and `luau-compile.exe` on PATH, then `py -3 installer/package.py`. Check that no Windows or Luau tests were skipped. The hosted Windows job also runs `tests/windows_smoke.py` on a disposable runner: it writes a temporary test key under HKCU and replaces the runner clipboard with synthetic prompts. It never changes the user's actual theme or startup entries. A hosted runner does not exercise the Studio desktop.
+
+Use a disposable Studio place, record Windows and Studio versions, and repeat the [Windows checks](#windows-coverage) below. Additional release checks:
+
+1. Upgrade an existing installation without `initialAppearance`. Verify pairing and workspace retention. Use different Windows and app colors. Check Light and Dark, unavailable preference fallback, a manual override across places, and a theme change during form entry. Check both languages, keyboard navigation, narrow docking and 100%, 125% and 150% scaling. Inspect grouped dividers and 52 px minimum tool buttons.
+2. On local and configured places, check red inactive status, blocked dismissal, failed activation, connection loss and recovery. Activation alone must not copy. Paste each English and Indonesian prompt in a disposable editor. Check the message above each Copy button, Ctrl+C, temporary manual mode and reactivation.
+3. Check that stable updates appear after activation but before rules. Exercise disabled checks, offline startup, reminder expiry, a different release, downloaded ZIP review, install and restart. Verify the manual places helper offers the browser link instead of trying to install through its occupied port.
+4. Use unversioned, current, missing, custom and newer rules. Check mandatory BETA/PRODUCTION review, cancellation, duplicate migration refusal, backup hashes and rollback. Have a second editor change a target before confirmation and verify refusal after replication. Confirm memory, configuration, game version and history stay intact. Record live results separately; a local recheck is not a Team Create lock.
+
+#### Windows and platform references
+
+| Area | Reference used for review |
+| --- | --- |
+| Studio support and plugin location | [Studio system requirements](https://create.roblox.com/docs/studio/setup), [local plugin folder](https://create.roblox.com/docs/studio/plugins), [Windows known folders](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid). Use Studio’s Plugins Folder to confirm a custom location. |
+| App appearance and persistent override | [Windows themes](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes), [PowerToys app setting](https://github.com/microsoft/PowerToys/blob/main/src/common/ManagedCommon/ThemeHelpers.cs), [PowerToys DWORD mapping](https://github.com/microsoft/PowerToys/blob/main/src/modules/LightSwitch/LightSwitchLib/ThemeHelper.cpp), [Python winreg](https://docs.python.org/3/library/winreg.html), [Plugin settings](https://create.roblox.com/docs/reference/engine/classes/Plugin). `AppsUseLightTheme` is an implementation convention, not a guaranteed Windows API. |
+| Startup, hidden worker and listener | [Run key limits and timing](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys), [Python on Windows](https://docs.python.org/3/using/windows.html), [spawn](https://docs.python.org/3/library/multiprocessing.html), [process flags](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags), [exclusive socket binding](https://learn.microsoft.com/en-us/windows/win32/winsock/using-so-reuseaddr-and-so-exclusiveaddruse). |
+| Clipboard and desktop controls | Windows PowerShell 5.1 [STA](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe?view=powershell-5.1), [Set-Clipboard](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/set-clipboard?view=powershell-5.1), [Get-Clipboard](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-clipboard?view=powershell-5.1), [clipboard contention](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-operations), [desktop privilege restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [cmd options](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd). |
+| Updates and installation | [GitHub releases and asset digests](https://docs.github.com/en/rest/releases/releases), [Windows file sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew), [Studio HTTP requests](https://create.roblox.com/docs/reference/engine/classes/HttpService). |
+| Shared rules on Windows and macOS | Roblox [hashing](https://create.roblox.com/docs/reference/engine/classes/EncodingService) and [undo recordings](https://create.roblox.com/docs/reference/engine/classes/ChangeHistoryService). The same plugin module ships on both platforms. |
+
+### Windows on-demand launcher
 
 Use a disposable Windows account, the managed installation and a disposable place. Record Windows, Python and Studio versions. Before opting in, confirm there is no **Skill Roblox DevFlow** Startup app. Run the [one-time setup](../INSTALL.md#on-demand-startup) twice. Confirm one current-user entry, one listener on `127.0.0.1:48764`, no terminal window and no request to elevate. Sign out and back in, then check the listener again.
 
