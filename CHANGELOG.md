@@ -12,7 +12,21 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.12.0 — Workflow efficiency and AutoBackup improvements (release candidate)
+## 2.13.0 — Team Create and Studio onboarding (unreleased)
+
+- Add **Install Now** to install from the verified ZIP without a second download. **Later** keeps the download available for review. Remove **Skip this version** and **Remind me tomorrow** from the update page.
+- Add **Download Now** for verified ZIP downloads through the paired update companion, with a manual GitHub link fallback. Show the Roblox place name instead of Studio's session placeholder.
+- Replace **Review script drafts** with **AutoCommit & AutoSave**. The first AI prompt combines commit, versioning and save with one approval. Individual prompts remain available in English and Indonesian. PRODUCTION stays manual.
+- **Continue developing locally → Start a new workspace** requests Studio’s Save Experience dialog with the paired helper. After saving, choose SINGLE, ALPHA, BETA or PRODUCTION, review the choice and confirm before installing rules. **Help** explains each environment in English and Indonesian. Existing configurations are reused.
+- **Resume a workspace** checks the local ID format before asking the agent to verify the original folder.
+- Switch between English and Indonesian from the unpublished-place screen. Keyboard focus advances through the place picker; Back restores navigation after a failed request.
+- Plan a private experience with a name, personal or group owner, and environment. **Create** guides you through publishing in Studio. DevFlow suggests the chosen environment when the owner matches in the same session.
+- Browse personal and group experiences by owner and place. The managed plugin's experimental **Open** action uses the optional `--places` companion and opens the selection in the picker’s Studio Start Page if the original window closes.
+- Connect to the companion through `localhost` on Studio builds that reject numeric loopback addresses. The helper still listens only on the local computer.
+- **Team Create** reads both Studio switches on entry through the optional `--collaboration` companion. On/Off requests one setting change with automatic Save and readback. No manual status reports. Drafts controls require Team Create.
+- Show progress inside DevFlow instead of opening a separate progress window. Reuse one Studio MCP connection per collaboration request to reduce the time Experience Settings is visible.
+
+## 2.12.0 — Workflow efficiency and AutoBackup improvements
 
 - Combine workspace verification, context changes and interrupted-operation status with `context --developer`. Existing approval and recovery rules still apply.
 - Store new backups in `Documents/Roblox/DevFlowBackups/`. The `backups` report also checks older folders in `Documents/DevFlowBackups/`. Retention protects the latest three verified copies by default and flags older copies for review without deleting files.

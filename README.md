@@ -101,10 +101,13 @@ Choose the row that matches what you see in Studio:
 
 | Your starting point | What to do in the wizard |
 | --- | --- |
-| **New Baseplate** | Choose **Continue developing locally**. Save the place to a file, then send the wizard's prompt to your agent. Keep the workspace path it gives you. |
-| **Ready to put a local game on Roblox** | Choose **Create a cloud experience**. Follow Studio's publish steps yourself, then select **Check cloud IDs**. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
-| **Existing cloud place** | Check the experience and place IDs, then choose **Use this place**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
-| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check this device → Select prompt** and send it to your agent. Review workspace and session results separately. After workspace verification, choose **Done on this device**. |
+| **New Baseplate** | Choose **Continue developing locally → Start a new workspace**. With the paired `--places` helper, keep Studio in front to open **Save Experience**. Otherwise use **File → Save to Roblox**. Click **Save** in Studio. When both IDs arrive, choose **SINGLE**, **ALPHA**, **BETA** or **PRODUCTION**. Use **Help** to compare them. Review the place IDs and choose **Confirm setup** to install the rules. |
+| **Offline notes only** | Save the local place file in Studio and ask your agent to create a local workspace. Keep its folder path and 32-character ID. |
+| **Returning to local work** | Open the saved place file. Choose **Continue developing locally → Resume a workspace**, paste the ID from the last folder in the workspace path, and send the prompt. Confirm the folder with your agent before resuming. |
+| **Switch from a local place to a cloud place** | Choose **Open an existing experience** → **Select Owner** → **Select Experience** → **Place** → **Open**. Follow [place picker setup](#place-picker) first. |
+| **Ready to put a local game on Roblox** | Choose **Create a cloud experience**, enter a name, select your personal account or a group, and choose an environment. **Create** shows instructions. In Studio’s Publish dialog, paste the name, choose the same owner and keep access private. Studio checks group permissions. Verify both IDs and confirm the environment in DevFlow. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
+| **Existing cloud place** | On first opening an unconfigured place, check both IDs on **Choose an environment**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
+| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check this device → Select prompt** and send it to your agent. After workspace verification, choose **Done on this device**. |
 
 > [!TIP]
 > With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent's chat.
@@ -126,35 +129,34 @@ On new development profiles, assisted commits require approval and verified chan
 
 ## Update DevFlow
 
-Open **DevFlow updates** in the wizard. Choose **View changelog** to read the changes. For a managed installation, choose **Ask my agent to update**, then copy the prompt into your agent to review the update before installing.
+Open **DevFlow updates → Check now**. When a newer stable release is available, **Download Now** uses the paired [update companion](#optional-update-companion) to save the verified ZIP in your home folder’s `Downloads` directory. No AI agent or installation is required to download the ZIP this way. If the companion is unavailable, check Downloads first, then copy the GitHub link into your browser if needed. Standalone plugins offer **Download from GitHub** for manual download.
 
-To install directly from Studio, choose **Install with companion**. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
+After downloading, review the scope and choose **Install Now**. This rechecks the latest release and installs from the existing ZIP. **Exclude workspaces** limits the update to the global tools and plugin. **Later** returns to the update page, where **Review downloaded ZIP** resumes installation for the same release. Save your work and restart Studio after verification. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
+
+## Place picker
+
+Run `python3 automation/clipboard.py --places` (Windows: `py -3 automation\clipboard.py --places`) from the installed skill folder. Stop the update companion first; the modes share a port. Allow the managed plugin to connect to `localhost:48763` if prompted. Opening **Save Experience** uses the English Studio File menu and desktop accessibility, and does not require a second window. For **Open an existing experience**, keep exactly one other Studio window on the **Start Page** with the same account. Studio MCP lists personal and group experiences there.
+
+Choose an owner, experience and place. **Back** leaves the current place open. **Open** requests a switch in the initiating window. If Studio closes that window, the helper uses the same Start Page that supplied the choices. Handle Studio's save prompt yourself. The helper checks the destination IDs and reports the result in its terminal. If interrupted, inspect Studio before continuing. Choices expire after five minutes. Already-open destinations are blocked. Stop the picker with Ctrl+C. Without the helper, save your local work and open the place from Studio Home.
 
 ## Optional update companion
 
-Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent. Only direct update installation from Studio needs the companion. For that option, use the managed plugin and run the following command from the installed skill folder:
+For one-click downloads or direct installation from Studio, use the managed plugin and run the following command from the installed skill folder. **Ask my agent to update** remains an optional review path.
 
 | Computer | Command |
 | --- | --- |
 | Mac | `python3 automation/clipboard.py` |
 | Windows | `py -3 automation\clipboard.py` |
 
-Keep that terminal open during installation. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. Stop the companion with **Ctrl+C** in its terminal after verification.
+Keep that terminal open during installation. If Studio asks, allow the plugin to connect to `localhost:48763` on your computer. Stop the companion with **Ctrl+C** in its terminal after verification.
 
-## Check Drafts Mode
+## Team Create and Drafts Mode
 
-During cloud onboarding, the agent compares the local workspace with the installed tools and uses Studio MCP to inspect **Team Create** and **Enable Drafts Mode** under **Experience Settings → Basic Info**. If the switches are inaccessible, use **Plugins → Skill Roblox DevFlow → Check Drafts Mode** for a manual check. You can also copy this prompt into your agent:
+Use the managed plugin in a configured cloud place. Stop other companion modes. From the installed skill folder, use a Python environment with Pillow (`python3 -m pip install Pillow`) and run `python3 automation/clipboard.py --collaboration`. On Windows use `py -3` instead of `python3`. Keep Studio MCP enabled and close Experience Settings first.
 
-```text
-Check Enable Drafts Mode for this Studio place. Tell me what you can verify,
-whether the session needs a restart, and whether I can use drafts. Don't change anything.
-```
+Open **Plugins → Skill Roblox DevFlow → Team Create**. While the indicator runs inside DevFlow, Studio briefly opens **Experience Settings → Basic Info** to read both switches. The highlighted value is the saved setting. Choosing the other value requests an immediate change, Save and readback. Keep DevFlow open and leave Studio untouched until the switches return. Reopen the panel to refresh changes made elsewhere. Turning off Team Create can disconnect collaborators. Drafts controls require Team Create. After a Drafts Mode change everyone must leave and rejoin before relying on the new behavior.
 
-1. In Studio, open **File → Experience Settings** and look for **Enable Drafts Mode**.
-2. If your team wants drafts and the switch is off, an authorized developer can turn it on and save the setting. **Everyone must leave the session** before the new setting takes effect. Rejoin and check again.
-3. Choose **On in this session** only if drafts are active. Otherwise select **Off**, **Just enabled — restart pending**, or **Not sure / Back**. You can finish device setup without enabling drafts.
-
-The wizard doesn't change the switch or remember your answer. The agent checks again before draft edits and AutoCommit. Unpublished places don't use Team Create drafts. [Roblox collaboration guide](https://create.roblox.com/docs/projects/collaboration#drafts-mode)
+The companion currently recognizes the tested English dark 960×600 settings panel. If the layout differs, Studio asks for confirmation, or verification fails, inspect **File → Experience Settings → Basic Info** manually before taking further action. Standalone installations use that same manual path. The agent separately verifies session readiness before draft edits and AutoCommit. [Roblox collaboration guide](https://create.roblox.com/docs/projects/collaboration#drafts-mode)
 
 ## Preview release notes
 
@@ -193,7 +195,7 @@ The agent coordinates Studio edits and checks the destination's Version History.
 
 **AutoBackup:** Ask for “Compare ALPHA and BETA and back up both places.” The agent can request a local `.rbxl` copy on macOS (English Studio, Documents selected), or check a manually exported `.rbxl` or `.rbxlx` on any platform. This checkout stores new backups in `Documents/Roblox/DevFlowBackups` and still recognizes v2.11.0 backups in `Documents/DevFlowBackups`. These files contain private game content. The agent reopens the files separately, compares their inventories and flags dependencies for review. [Coverage and commands](skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review)
 
-**v2.12 release candidate:** Ask “Which BETA backups are verified? Keep the newest three” for a read-only retention report, or select a backup to [make a separate recovery copy](skills/skill-roblox-devflow/references/workflow.md#retention-and-recovery). Native Windows export is experimental; manual import remains available.
+**Backup management:** Ask “Which BETA backups are verified? Keep the newest three” for a read-only retention report, or select a backup to [make a separate recovery copy](skills/skill-roblox-devflow/references/workflow.md#retention-and-recovery). Native Windows export is experimental; manual import remains available.
 
 ## Example prompts
 
@@ -226,7 +228,8 @@ After a successful change in a configured Studio place, your agent asks what to 
 Choose **Review diff** to inspect the changes. **Keep Draft** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
 
 - **Studio:** After a script task the agent compares editor and shared text and checks the Drafts panel. Choose **AutoCommit + AutoVersioning** to share the reviewed scripts, verify them and record one release, **AutoCommit only** to stop after sharing, or **AutoVersioning after manual commit** to commit yourself first. The agent must carry out the choice or identify the blocked step. Production commits and saves remain manual.
-- **Existing drafts:** In **Project overview → Review script drafts**, send the prompt to your agent. Select the exact paths, review the full changes, then approve the action. A follow-up reply does not turn a reviewed task draft into an unrelated edit.
+- **AutoCommit & AutoSave:** From **Project overview**, choose **Select combined prompt** and paste the copied text into your AI chat. Review the selected drafts, commit message, version and save notes together. One explicit approval authorizes the eligible agent workflow to commit, verify, record the version, save with notes and verify Version History. For individual actions, **AutoCommit** commits selected drafts and **AutoSave** saves verified shared changes, reusing a matching unsaved version or proposing a new one. PRODUCTION remains manual.
+- **Existing drafts:** Ask your agent in chat to review the exact paths. Review the changes before approving any action.
 
 The agent follows the [Studio draft workflow](skills/skill-roblox-devflow/references/workflow.md#draft-decision) before editing. Refresh existing managed workspaces and start a new agent session after updating.
 

@@ -24,6 +24,17 @@ jobs:
           unzip -qo luau.zip
           chmod +x luau luau-compile
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: Install pinned Windows Luau
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'luau-windows.zip'
+          $tools = Join-Path $env:RUNNER_TEMP 'luau-tools'
+          Invoke-WebRequest 'https://github.com/luau-lang/luau/releases/download/0.750/luau-windows.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '9b89613725cf6c665020f0bdb3feee5c9dbc7884aec78db92a38b7bc3419dba4') { throw 'Luau checksum mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $tools
+          Get-Item "$tools\luau.exe", "$tools\luau-compile.exe" -ErrorAction Stop
+          $tools >> $env:GITHUB_PATH
       - run: python -m unittest discover -s tests -v
       - if: runner.os == 'Windows'
         shell: powershell
@@ -33,5 +44,5 @@ jobs:
       - name: Simulate macOS commit focus and submission
         if: runner.os == 'macOS'
         run: cat automation/macos/Commit.js tests/commit-macos.js | osascript -l JavaScript
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' || runner.os == 'Windows'
         run: python installer/package.py

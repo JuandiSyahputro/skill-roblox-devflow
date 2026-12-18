@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding(PositionalBinding=$false)]
 param(
-    [ValidateSet('diagnose','check','submit','backup')][string]$Mode = 'check',
+    [ValidateSet('diagnose','check','submit','backup','experience')][string]$Mode = 'check',
     [int]$StudioProcessId,
     [string]$DialogId,
     [string]$Message,
@@ -34,6 +34,23 @@ function Select-Studio($Processes, $Session, $Target) {
         throw "Multiple Studio processes. Supply the verified -StudioProcessId. Candidates: $($localStudios.Id -join ', ')"
     }
     return $localStudios[0]
+}
+
+function Select-LocalStudio($Processes, $Session, $Title) {
+    if ([string]::IsNullOrWhiteSpace($Title) -or $Title -match '[/\\\p{Cc}]') { throw 'Invalid local place name.' }
+    $candidates = @($Processes | Where-Object {
+        $_.SessionId -eq $Session -and [IO.Path]::GetFileName($_.MainWindowTitle) -ceq "$Title - Roblox Studio"
+    })
+    if ($candidates.Count -ne 1) { throw 'Cannot identify the local place.' }
+    return $candidates[0].Id
+}
+
+function Get-ExperienceAction($Items, $CurrentTitle, $Title) {
+    $save = @($Items | Where-Object { $_.Current.Name -ceq 'Save to Roblox' })
+    if ($save.Count -ne 1 -or !$save[0].Current.IsEnabled -or
+        @($Items | Where-Object { $_.Current.Name -ceq 'Save to File' }).Count -ne 1 -or
+        [IO.Path]::GetFileName($CurrentTitle) -cne "$Title - Roblox Studio") { throw 'Check the local place.' }
+    return $save[0]
 }
 
 function Test-DesktopAccess($Interactive, $HostElevated, $StudioElevated) {
@@ -238,6 +255,9 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or $PSVersionTa
 }
 $caller = [Diagnostics.Process]::GetCurrentProcess()
 $studios = @(Get-Process -Name RobloxStudioBeta,RobloxStudio -ErrorAction SilentlyContinue)
+if ($Mode -eq 'experience') {
+    $StudioProcessId = Select-LocalStudio $studios $caller.SessionId $WindowTitle
+}
 $studio = Select-Studio $studios $caller.SessionId $StudioProcessId
 try {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -306,6 +326,24 @@ public static class DevFlowAccess {
         throw 'Windows denied access. Check desktop session, elevation and organization policy. Do not bypass policy.'
     }
     throw
+}
+if ($Mode -eq 'experience') {
+    $kind = [System.Windows.Automation.ControlType]::MenuItem
+    $file = @(Get-Controls $window $kind | Where-Object { $_.Current.Name -ceq 'File' })
+    if ($file.Count -ne 1 -or !(Test-DialogFocus $window)) { throw 'Focus the local Studio place.' }
+    $menu = Get-Pattern $file[0] ([System.Windows.Automation.ExpandCollapsePattern]::Pattern) 'File menu'
+    $menu.Expand()
+    Start-Sleep -Milliseconds 200
+    $items = @(Get-Controls $file[0] $kind)
+    $save = Get-ExperienceAction $items $window.Current.Name $WindowTitle
+    $action = Get-Pattern $save ([System.Windows.Automation.InvokePattern]::Pattern) 'Save to Roblox'
+    if ($studio.HasExited -or $save.Current.ProcessId -ne $studio.Id -or
+        !$save.Current.IsEnabled -or $save.Current.IsOffscreen -or
+        [IO.Path]::GetFileName($window.Current.Name) -cne "$WindowTitle - Roblox Studio" -or
+        ![DevFlowAccess]::Foreground($window.Current.NativeWindowHandle, $studio.Id)) { throw 'Check the local place.' }
+    $action.Invoke()
+    'DIALOG REQUESTED'
+    return
 }
 if ($Mode -eq 'check') {
     $state = Get-CommitState -AllowBackground

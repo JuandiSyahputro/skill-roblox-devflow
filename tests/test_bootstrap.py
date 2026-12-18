@@ -3,6 +3,7 @@ import http.client
 import threading
 import time
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -211,7 +212,316 @@ class Bootstrap(unittest.TestCase):
                 update.update(self.home, "3.0.0", "a"*64, None)
             download.assert_not_called()
 
-    def test_update_only_loopback(self):
+    def test_download_only_verifies_release_and_preserves_existing_files(self):
+        self.run_action("install")
+        data = b"synthetic release"
+        digest = install.device.sha(data)
+        name = "skill-roblox-devflow-99.0.0.zip"
+        path = self.home / "Downloads" / name
+        meta = json.dumps(dict(tag_name="v99.0.0", assets=[dict(name=name,digest="sha256:"+digest)])).encode()
+        with patch.object(fetch, "download", side_effect=[meta,b"wrong",meta,data,meta,data,meta,data]), \
+                patch.object(update, "apply_release") as apply:
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                update.download_only(self.home,"99.0.0",digest)
+            self.assertFalse(path.exists())
+            for _ in range(2):
+                update.download_only(self.home,"99.0.0",digest)
+                self.assertEqual(path.read_bytes(),data)
+            path.write_bytes(b"personal")
+            with self.assertRaisesRegex(ValueError,"existing file"):
+                update.download_only(self.home,"99.0.0",digest)
+            self.assertEqual(path.read_bytes(),b"personal")
+            apply.assert_not_called()
+
+    def test_install_downloaded_zip_and_rollback(self):
+        from installer import package
+        self.run_action("install")
+        receipt = self.home / ".skill-roblox-devflow/installation.json"
+        state = json.loads(receipt.read_bytes())
+        state["version"] = "2.4.0"
+        model = self.plugins / install.MODEL
+        model.write_bytes(b"previous plugin")
+        state["files"][str(model)] = install.device.sha(model.read_bytes())
+        receipt.write_bytes(install.device.encode(state))
+        version = install.device.VERSION
+        name = f"skill-roblox-devflow-{version}.zip"
+        package.build(self.home / "Downloads")
+        path = self.home / "Downloads" / name
+        original = path.read_bytes()
+        digest = install.device.sha(original)
+        args = self.home,version,digest,None
+        write = install.device.write
+        def fail_receipt(target,new,old):
+            if target == receipt:
+                raise PermissionError("locked receipt")
+            write(target,new,old)
+        with patch.object(fetch,"latest",return_value=("owner/repo","v"+version,name,"sha256:"+digest)), \
+                patch.object(fetch,"download",side_effect=AssertionError("ZIP downloaded twice")):
+            path.write_bytes(original+b"tampered")
+            with self.assertRaisesRegex(ValueError,"checksum mismatch"):
+                update.update(*args,downloaded=True)
+            path.write_bytes(original)
+            with patch.object(install.device,"write",fail_receipt), self.assertRaises(PermissionError):
+                update.update(*args,downloaded=True)
+            self.assertEqual(model.read_bytes(),b"previous plugin")
+            self.assertEqual(json.loads(receipt.read_bytes()),state)
+            self.assertEqual(update.update(*args,downloaded=True),0)
+            self.assertIn(state["clipboardKey"].encode(),model.read_bytes())
+            self.assertEqual(update.installed(self.home),version)
+            self.run_action("verify")
+
+    @unittest.skipUnless(sys.platform=="win32","requires Windows cmd.exe and batch pipes")
+    def test_windows_mcp_batch_profile_and_reused_connection(self):
+        profile = self.home / "Player & Team (QA)"
+        folder = profile / "Roblox"
+        folder.mkdir(parents=True)
+        (folder/"mcp.bat").write_bytes(b'@echo off\r\n"%TEST_PYTHON%" -u fake.py\r\n')
+        (folder/"fake.py").write_text('''import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    result = {"content":[{"text":json.dumps({"sequence":message["id"]})}]}
+    print(json.dumps({"jsonrpc":"2.0","id":message["id"],"result":result}))
+''', encoding="utf-8")
+        with patch.dict(os.environ,LOCALAPPDATA=str(profile),TEST_PYTHON=sys.executable):
+            with clipboard.studio_connection() as call:
+                self.assertEqual(call("list_roblox_studios"),{"sequence":2})
+                self.assertEqual(call("list_roblox_studios"),{"sequence":3})
+
+    @unittest.skipUnless(sys.platform=="win32","requires Windows file sharing semantics")
+    def test_windows_locked_plugin_rolls_back_prior_write(self):
+        self.run_action("install")
+        plugin = self.plugins / install.MODEL
+        skill = self.folder / "SKILL.md"
+        plan = [(path,path.read_bytes(),b"replacement") for path in (skill,plugin)]
+        with plugin.open("rb"), self.assertRaises(PermissionError):
+            install.apply(plan,self.home / ".skill-roblox-devflow")
+        for path,old,_ in plan:
+            self.assertEqual(path.read_bytes(),old)
+        self.run_action("verify")
+
+    def test_windows_save_experience_command(self):
+        title = "Team & Harbor (QA).rbxl"
+        with patch.object(sys,"platform","win32"), patch.dict(os.environ,SystemRoot="C:/Windows"), \
+                patch.object(clipboard.subprocess,"run") as run:
+            run.return_value = subprocess.CompletedProcess([],0,b"DIALOG REQUESTED\r\n")
+            clipboard.request_save_menu(title)
+            command = run.call_args.args[0]
+            self.assertEqual(Path(command[0]).name,"powershell.exe")
+            self.assertEqual(command[-4:],["-Mode","experience","-WindowTitle",title])
+            self.assertFalse(run.call_args.kwargs.get("shell"))
+            run.return_value = subprocess.CompletedProcess([],1,b"")
+            with self.assertRaisesRegex(ValueError,"Inspect Studio"):
+                clipboard.request_save_menu(title)
+            self.assertEqual(run.call_count,2)
+
+    def test_picker_reconnecting_window(self):
+        pending = {"studios": [{"id": "local"}]}
+        ready = {"studios": [{"id": "local", "mode": "Edit"}]}
+        with patch.object(clipboard, "studio_call", side_effect=[pending, ready]) as call:
+            self.assertEqual(clipboard.studios()["local"]["mode"], "Edit")
+            self.assertEqual([args[0] for args, _ in call.call_args_list],
+                             ["list_roblox_studios"] * 2)
+        with patch.object(clipboard, "studio_call", return_value=pending):
+            with self.assertRaisesRegex(ValueError, "reconnecting"):
+                clipboard.studios()
+
+    def test_picker_choices_and_replay(self):
+        picker = clipboard.PlacePicker()
+        def catalog(name, **args):
+            if name=="list_roblox_studios":
+                return {"studios":[dict(id="catalog",mode="Unavailable")]}
+            self.assertEqual(args["studio_id"],"catalog")
+            if args["source"]=="groups":
+                rows=[dict(name="Team",group_id=17)]
+            elif args["source"]=="group":
+                self.assertEqual(args["group_id"],17)
+                rows=[dict(name="Arena",universe_id=18)]
+            else:
+                self.assertEqual(args["universe_id"],18)
+                rows=[dict(name="Lobby",universe_id=18,place_id=19)]
+            return dict(results=rows,has_more=False)
+        with patch.object(clipboard,"studio_call",side_effect=catalog):
+            def next_ticket(ticket):
+                return picker.select(ticket,12)["items"][-1]["ticket"]
+            ticket=next_ticket(next_ticket(next_ticket("owners")))
+            with self.assertRaises(ValueError):
+                picker.select(ticket,13)
+            self.assertEqual(picker.select(ticket,12),(12,"catalog","open",17,18,19))
+            with self.assertRaises(ValueError):
+                picker.select(ticket,12)
+
+    def test_picker_switch_only_bound_window(self):
+        action=(12,"catalog","open",17,18,19)
+        marker="a"*32
+        for scenario in ("ok","missing","ambiguous","cancelled","stale","other","already"):
+            calls=[]
+            def mcp(name,**args):
+                calls.append((name,args))
+                closed=any(k=="close_place" for k,_ in calls)
+                opened=any(k=="open_place" for k,_ in calls)
+                if name=="list_roblox_studios":
+                    windows=[dict(id="catalog",mode="Unavailable"),
+                             dict(id="unrelated",mode="Edit",persistedToCloud=False)]
+                    if not closed:
+                        windows.append(dict(id="local",mode="Edit",persistedToCloud=False))
+                        if scenario=="already":
+                            windows.append(dict(id="cloud",mode="Edit",placeId=19))
+                    elif opened:
+                        windows.append(dict(id="new",mode="Edit",universeId=18,placeId=19))
+                    else:
+                        windows.append(dict(id="new",mode="Unavailable"))
+                        if scenario=="other":
+                            windows.append(dict(id="extra",mode="Unavailable"))
+                    return dict(studios=windows)
+                if name=="list_plugin_guis":
+                    if scenario=="ambiguous" or (args["studio_id"]=="local" and scenario!="missing"):
+                        return ("- plugin_gui_id: edit_user_SkillRobloxDevFlow.rbxmx_DevFlowOpen"+marker+
+                                " | plugin: SkillRobloxDevFlow.rbxmx | dataModel: Edit | type: Local")
+                    return ""
+                if name=="execute_luau":
+                    return dict(edit=True,user=12,place=0 if scenario!="stale" else 123,universe=0)
+                if name=="close_place":
+                    self.assertEqual(args,dict(studio_id="local"))
+                    return dict(closed=scenario!="cancelled")
+                self.assertEqual(name,"open_place")
+                self.assertEqual(args,dict(studio_id="new",universe_id=18,place_id=19))
+                return dict(opened=True,studio_id="new")
+            with self.subTest(scenario=scenario),patch.object(clipboard,"studio_call",side_effect=mcp):
+                if scenario=="ok":
+                    clipboard.switch_place(action,marker)
+                else:
+                    with self.assertRaises(ValueError):
+                        clipboard.switch_place(action,marker)
+                self.assertEqual(sum(k=="close_place" for k,_ in calls),int(scenario in ("ok","cancelled","other")))
+                self.assertEqual(sum(k=="open_place" for k,_ in calls),int(scenario=="ok"))
+
+    def test_collaboration_compare_save_and_readback(self):
+        marker="c"*32
+        token=("- plugin_gui_id: "+clipboard.DEVFLOW_GUI+
+               " | plugin: SkillRobloxDevFlow.rbxmx | dataModel: Edit | type: Local")
+        sessions={"s":dict(mode="Edit",universeId=21,placeId=22)}
+        for case in ("read","drafts0","drafts1","team0","team1","stale","off","other_edit",
+                     "wrong_switch","missing_marker","wrong_marker","owned","account","uncertain","unchanged","pending"):
+            clicks=[]
+            opened=case=="owned"
+            saved=False
+            op=case if case in ("read","drafts0","drafts1","team0","team1") else "drafts0"
+            before=(case not in ("off","team1"),case not in ("drafts1","team1","stale"))
+            bits="-" if op=="read" else "11" if case=="stale" else "".join(str(int(v)) for v in before)
+            body=f"12 21 22 {marker} {op} {bits}"
+            def call(name,**kwargs):
+                nonlocal opened,saved
+                self.assertEqual(kwargs["studio_id"],"s")
+                if name=="execute_luau":
+                    return dict(user=13 if case=="account" else 12,universe=21,place=22,edit=True)
+                if name=="list_plugin_guis":
+                    return ("" if case=="missing_marker" else token)+("\n"+clipboard.SETTINGS if opened else "")
+                if name=="open_plugin":
+                    self.assertFalse(opened)
+                    opened=True
+                    return "Opened"
+                if name=="capture_plugin_gui" and kwargs["plugin_gui_id"]==clipboard.DEVFLOW_GUI:
+                    class Strip:
+                        size=(454,580)
+                        def convert(self,mode):
+                            return self
+                        def getpixel(self,xy):
+                            return (56,120 if case=="wrong_marker" and xy==(23,42) else 204,168)
+                    return Strip()
+                self.assertEqual(kwargs["plugin_gui_id"],clipboard.SETTINGS)
+                if name=="capture_plugin_gui":
+                    return None
+                self.assertEqual(name,"user_mouse_input")
+                action=kwargs["actions"][0]
+                clicks.append((action["x"],action["y"]))
+                if action["x"]==865:
+                    saved=True
+                    if case=="uncertain":
+                        raise ValueError("Lost reply")
+                opened=action["x"]==450 or case=="pending"
+                return "Success"
+            def snapshot(_,dirty):
+                state=list(before)
+                if dirty or (saved and case!="unchanged"):
+                    i=int(op.startswith("drafts")) if case!="wrong_switch" else 0
+                    state[i]=not state[i]
+                return tuple(state),"changed" if dirty and case=="other_edit" else "same"
+            with self.subTest(case=case),patch.object(clipboard,"studios",return_value=sessions), \
+                    patch.object(clipboard,"studio_call",side_effect=call), \
+                    patch.object(clipboard,"settings_snapshot",side_effect=snapshot),patch.object(time,"sleep"):
+                helper=clipboard.Collaboration()
+                if case in ("owned","missing_marker","wrong_marker","account","other_edit","wrong_switch","uncertain","pending"):
+                    with self.assertRaises(ValueError):
+                        helper.request(body)
+                else:
+                    result=helper.request(body)
+                    self.assertEqual((result["team"],result["drafts"]),snapshot(None,False)[0])
+                with self.assertRaises(ValueError):
+                    helper.request(body)
+                self.assertEqual(clicks.count((865,567)),int(case in ("team0","team1","drafts0","drafts1","uncertain","unchanged","pending")))
+                if case in ("stale","off","read"):
+                    self.assertEqual(clicks,[(710,567)])
+                if case in ("owned","missing_marker","wrong_marker","account"):
+                    self.assertEqual(clicks,[])
+
+    def test_save_experience_only_bound_unpublished_window(self):
+        marker="c"*32
+        gui=("- plugin_gui_id: edit_user_SkillRobloxDevFlow.rbxmx_DevFlowSave"+marker+
+             " | plugin: SkillRobloxDevFlow.rbxmx | dataModel: Edit | type: Local")
+        window=dict(mode="Edit",persistedToCloud=False,name="Place1")
+        for case in ("ok","cloud","wrong_account","missing","partial","duplicate"):
+            picker=clipboard.PlacePicker()
+            sessions={"source":window}
+            if case=="duplicate":
+                sessions["other"]=dict(window,mode="Play")
+            identity=dict(user=13 if case=="wrong_account" else 12,edit=True,
+                          place=22 if case=="cloud" else 0,universe=21 if case in ("cloud","partial") else 0)
+            with self.subTest(case=case),patch.object(clipboard,"studios",return_value=sessions), \
+                    patch.object(clipboard,"studio_call",side_effect=["" if case=="missing" else gui,identity]), \
+                    patch.object(clipboard,"request_save_menu") as menu:
+                if case=="ok":
+                    self.assertEqual(picker.save_dialog(12,marker),{"requested":True})
+                    with self.assertRaises(ValueError):
+                        picker.save_dialog(12,marker)
+                    menu.assert_called_once_with("Place1")
+                else:
+                    with self.assertRaises(ValueError):
+                        picker.save_dialog(12,marker)
+                    menu.assert_not_called()
+
+    def test_picker_start_page_fallback(self):
+        catalog = dict(id="catalog", mode="Unavailable")
+        other = dict(id="other", mode="Edit")
+        for scenario in ("closed", "busy", "duplicate", "replaced", "wrong_ids", "wrong_window"):
+            windows = [catalog, other]
+            if scenario=="busy":
+                windows.append(dict(id="source", mode="Edit"))
+            elif scenario=="duplicate":
+                windows[1] = dict(other, placeId=19)
+            elif scenario=="replaced":
+                windows[0] = dict(catalog, id="replacement")
+            before = {w["id"]:w for w in windows}
+            destination = dict(id="catalog", mode="Edit", universeId=18,
+                               placeId=20 if scenario=="wrong_ids" else 19)
+            reply = dict(opened=True, studio_id="other" if scenario=="wrong_window" else "catalog")
+            with self.subTest(scenario=scenario), patch.object(clipboard.time,"sleep"), \
+                    patch.object(clipboard,"studios",side_effect=[before]*20+[{"catalog":destination}]), \
+                    patch.object(clipboard,"studio_call",return_value=reply) as call:
+                def run():
+                    clipboard.open_after_close({"catalog","other"},"catalog",18,19)
+                if scenario=="closed":
+                    run()
+                else:
+                    with self.assertRaises(ValueError):
+                        run()
+                if scenario in ("closed","wrong_ids","wrong_window"):
+                    call.assert_called_once_with("open_place",studio_id="catalog",universe_id=18,place_id=19)
+                else:
+                    call.assert_not_called()
+
+    def test_update_and_picker_loopback_isolation(self):
         text = "2.10.0 " + "c"*64 + " global"
         with clipboard.HTTPServer(("127.0.0.1",0), clipboard.UpdateHandler) as server:
             server.pairing = "a"*32 + "b"*32
@@ -234,11 +544,35 @@ class Bootstrap(unittest.TestCase):
             self.assertEqual(post(text+"\nmore")[0],400)
             self.assertEqual(post(text+"a"*2048)[0],400)
             with patch.object(clipboard.update, "update", return_value=0) as apply:
+                with patch.object(clipboard.update,"download_only") as download:
+                    self.assertEqual(post(text.replace("global","download")),(200,b"downloaded:2.10.0:"+b"b"*32))
+                    download.assert_called_once_with(Path.home(),"2.10.0","c"*64)
                 self.assertEqual(post("Load skill-roblox-devflow. Verify ALPHA.", "/v1/copy")[0],403)
                 self.assertEqual(post(text+" extra")[0],400)
                 apply.assert_not_called()
                 self.assertEqual(post(),(200,b"updated:2.10.0:0:"+b"b"*32))
-                apply.assert_called_once_with(Path.home(),"2.10.0","c"*64,None)
+                apply.assert_called_once_with(Path.home(),"2.10.0","c"*64,None,downloaded=False)
+                self.assertEqual(post(text.replace("global","install-all"))[0],200)
+                apply.assert_called_with(Path.home(),"2.10.0","c"*64,clipboard.update.device.default_home(),downloaded=True)
+            path = "/v1/places"
+            self.assertEqual(post("12 owners -", path)[0],403)
+            server.picker = clipboard.PlacePicker()
+            self.assertEqual(post()[0],403)
+            self.assertEqual(post("12 owners -",path,Origin="https://example.com")[0],403)
+            self.assertEqual(post("12 owners -",path,Host="example.com")[0],403)
+            self.assertEqual(post("12 owners -",path,Host="localhost:1")[0],403)
+            self.assertEqual(post("12 owners -",path,**{"X-DevFlow-Key":"invalid"})[0],403)
+            self.assertEqual(post("12 12345 -",path)[0],400)
+            action = (12,"catalog","open",17,18,19)
+            ticket = server.picker.offer(action)
+            marker = "e"*32
+            with patch.object(clipboard,"switch_place") as switch:
+                content = f"12 {ticket} {marker}"
+                status,body = post(content,path,Host=f"localhost:{server.server_port}")
+                self.assertEqual(status,200)
+                self.assertEqual(json.loads(body),dict(opened=True,proof="b"*32))
+                self.assertIn("error",json.loads(post(content,path)[1]))
+                switch.assert_called_once_with(action,marker)
 
     def test_release_fetch_is_data_only(self):
         repo = "https://github.com/example/skill-roblox-devflow"

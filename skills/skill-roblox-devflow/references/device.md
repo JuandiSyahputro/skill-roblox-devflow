@@ -8,7 +8,7 @@ Use the reviewed release package or source checkout. Never synthesize personal p
 4. For macOS, permit the actual agent host under Accessibility and Automation → System Events. Windows requires Windows PowerShell 5.1 at Studio's privilege level, an unlocked desktop and team-approved execution policy. Test with `powershell.exe -NoProfile -NonInteractive -Mta -File automation/windows/Test-Commit.ps1`. It uses simulated controls. If either integration is unavailable use manual commit. Never bypass OS controls.
 5. Ask a fresh session in the workspace for environment, version, unresolved risks and handover. Check against Studio. Do not claim support for clients you haven't tested.
 
-For **Check this device**, combine workspace preflight and the [Drafts Mode check](workflow.md#verify-drafts-mode) in one read-only report. Include target and account, workspace version and affected files, Team Create, Drafts Mode, restart evidence and one next action. If the workspace needs setup or repair, ask before writing. Do not ask for a second prompt to repeat the same inspection. Verify again before editing and submitting drafts.
+For **Check this device**, verify the target, account, workspace version and affected files. If the workspace needs setup or repair, ask before writing. Keep the [Drafts Mode check](workflow.md#verify-drafts-mode) separate and perform it before editing and submitting drafts.
 
 After workspace verification, **Done on this device** or **Already checked — dismiss reminder** hides the local reminder for that account and place. Neither verifies the session. If draft readiness is uncertain, report the blocker. The wizard resets manual answers on reopen.
 
@@ -26,9 +26,10 @@ Report missing, outdated, newer or conflicting files. For a check only, stop at 
 
 For verified `0/0` places explain that no cloud registration is needed for local development. Ask only for choices not already made. Indonesian: **Buat experience di Roblox / Lanjut secara lokal / Buka experience yang sudah ada / Batal**.
 
-- **Create:** Guide the developer through Studio File → Publish to create a new private experience. Only the developer publishes. After creation recheck both IDs directly and show the pair before cloud setup.
-- **Local:** Have the developer save a local place file. For a new workspace run `python3 installer/setup.py local` once. Report the printed folder and its 32-character ID. Open that workspace; keep notes in `HANDOVER.md`. The workspace does not save the Studio file. To resume, confirm the exact folder with the developer and run `python3 installer/setup.py local --local-id ID`. Never infer identity from `Place1` or `0/0`. No Team Create commits, versioning or cloud saves in local mode.
-- **Existing:** Have the developer preserve their work and open the intended experience. Refresh Studio sessions and verify the selected IDs.
+- **Create:** Enter the experience name, choose a personal or group owner and select the intended environment. **Create** shows the details for Studio File → Publish. Only the developer publishes. Confirm the owner and private access in Studio; group membership alone does not establish publishing rights. After creation recheck both IDs directly and show the pair before cloud setup. Review the environment before confirming setup.
+- **Local → Start a new workspace:** The managed `--places` companion requests **File → Save to Roblox** in the foreground unpublished place. No catalog window is needed. If unavailable, guide the developer to the same menu manually. Leave Name, Creator, Team Create, Data Sharing and Save to the developer. After cancellation choose Back. Once both IDs are positive, hide the start button. On a clean cloud place, open the environment choices and **Help** directly on startup. **Back** shows the current place details. Verify both IDs, review the environment and wait for **Confirm setup** before creating rules. Reuse matching configurations and preserve legacy review, existing memory and separate workspace migration.
+- **Offline notes or Resume a workspace:** Have the developer save a local place file. For a new offline workspace requested in chat run `python3 installer/setup.py local` once. Report the printed folder and its 32-character ID. Open that workspace; keep notes in `HANDOVER.md`. The workspace does not save the Studio file. To resume, confirm the exact folder with the developer and run `python3 installer/setup.py local --local-id ID`. Never infer identity from `Place1` or `0/0`. No Team Create commits, versioning or cloud saves in local mode.
+- **Existing:** Save local work first. For the paired plugin, keep one separate Studio Start Page open with the same account. Verify the helper checksum and, with consent, run `python3 automation/clipboard.py --places` (`py -3 automation\clipboard.py --places` on Windows) instead of update mode. Select owner, experience and place. Only **Open** requests the window switch. Leave Studio save prompts to the developer. Check the terminal and refresh Studio sessions to verify both destination IDs. Never repeat an uncertain request. For standalone or unavailable automation, open manually from Studio Home.
 - **Cancel:** Stop immediately without changes.
 
 ### After cloud registration
@@ -39,7 +40,7 @@ Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` wi
 
 ## Prompt selection and optional update companion
 
-Use **Select prompt** and ⌘C or Ctrl+C in both plugins. Only **Install with companion** needs the paired helper. Verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root for the update. Ctrl+C stops it. Never print or share the pairing key.
+Use **Select prompt** and ⌘C or Ctrl+C in both plugins. **Download Now → Install Now** uses the paired helper in update mode. Verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root for the update. Ctrl+C stops it. Never print or share the pairing key.
 
 ## Read-only permission diagnostics
 

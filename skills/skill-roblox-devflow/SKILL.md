@@ -23,6 +23,8 @@ Use the [workflow runner](references/workflow.md#workflow-runner) for ordinary d
 
 ## Discover before acting
 
+For **Team Create** or **Drafts Mode**, see [Collaboration settings](references/workflow.md#collaboration-settings). The paired collaboration companion handles developer clicks directly. Never replay a click through the agent.
+
 For desktop permission checks, cloud onboarding and before opening a native commit dialog, follow [read-only permission diagnostics](references/device.md#read-only-permission-diagnostics) on the actual host. A diagnostic never authorizes submission.
 
 For v1 upgrades follow **Upgrade from v1** in the reviewed v2 INSTALL.md. Check for `ServerStorage.DevFlow` before creating a configuration. If present, require a backup, review references and obtain explicit approval for that specific folder rename in the wizard. Stop if both roots exist. Never infer permission to migrate a game from a device upgrade. Keep the previous workspace until migration is verified.
