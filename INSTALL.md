@@ -22,10 +22,12 @@ Install Skill Roblox DevFlow once on each computer. You can do this before choos
 Paste this into an AI coding agent that can browse the web, write files, and run commands:
 
 ```text
-Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
-Read skills/skill-roblox-devflow/references/update-and-validate.md first.
-Follow INSTALL.md, verify the installation, and tell me where the skill
-and Studio plugin were installed. Don't change a game yet.
+Download and install the latest stable version of
+Skill Roblox DevFlow from:
+https://github.com/JuandiSyahputro/skill-roblox-devflow
+
+Follow the update-and-validate.md instructions.
+Communicate in Bahasa Indonesia.
 ```
 
 **What happens next?** Your agent should check your computer, preview the changes, install the skill and plugin, and report any missing permissions. When both are ready, [verify your installation](#verify-the-installation) and [set up your first project](README.md#your-first-project).

@@ -40,22 +40,25 @@ You can start with an unpublished Baseplate. DevFlow works directly with Roblox 
 Copy this into **your AI agent's chat**:
 
 ```text
-Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
-Read skills/skill-roblox-devflow/references/update-and-validate.md first.
-Follow INSTALL.md, verify the skill and Studio plugin, and tell me if I need
-to grant permissions or finish any steps. Don't change a game yet.
+Download and install the latest stable version of
+Skill Roblox DevFlow from:
+https://github.com/JuandiSyahputro/skill-roblox-devflow
+
+Follow the update-and-validate.md instructions.
+Communicate in Bahasa Indonesia.
 ```
 
-Your agent should report where it installed the skill and plugin. If it couldn't find Studio's **Plugins Folder**, [follow these steps](#troubleshooting) before continuing.
+The [installation guide for agents](skills/skill-roblox-devflow/references/update-and-validate.md) covers both new installations and updates. Change the last line to request another language. Your agent should report where it installed the skill and plugin. If it couldn't find Studio's **Plugins Folder**, [follow these steps](#troubleshooting) before continuing.
 
 <details>
 <summary>Bahasa Indonesia — salin perintah instalasi</summary>
 
 ```text
-Tolong instal Skill Roblox DevFlow dari https://github.com/JuandiSyahputro/skill-roblox-devflow
-Baca skills/skill-roblox-devflow/references/update-and-validate.md dahulu.
-Ikuti INSTALL.md, verifikasi skill dan plugin Studio, lalu beri tahu saya jika
-ada izin atau langkah yang perlu saya selesaikan. Jangan ubah game dulu.
+Unduh dan instal versi stabil terbaru Skill Roblox DevFlow dari:
+https://github.com/JuandiSyahputro/skill-roblox-devflow
+
+Ikuti petunjuk dalam update-and-validate.md.
+Gunakan bahasa Indonesia.
 ```
 
 </details>
