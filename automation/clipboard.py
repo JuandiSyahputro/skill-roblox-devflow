@@ -18,6 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bootstrap"))
 import update
 
 
+def console_flags():
+    return subprocess.CREATE_NO_WINDOW if os.name=="nt" and sys.executable.lower().endswith("pythonw.exe") else 0
+
+
 @contextmanager
 def studio_connection():
     """Bound the lifetime of one operation, including all its Studio readbacks."""
@@ -31,7 +35,7 @@ def studio_connection():
     else:
         raise ValueError("Studio requires macOS or Windows.")
     # EOF can terminate StudioMCP before an asynchronous open/close sends its reply.
-    with subprocess.Popen(command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(command, cwd=cwd, creationflags=console_flags(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as process:
         deadline = threading.Timer(80, process.kill)
         deadline.start()
@@ -196,7 +200,8 @@ def request_save_menu(name):
                    "-Mode","experience","-WindowTitle",name]
     else:
         command = ["/usr/bin/osascript","-l","JavaScript","-","experience",name]
-    result = subprocess.run(command,input=None if windows else source,capture_output=True,timeout=12)
+    result = subprocess.run(command,input=None if windows else source,capture_output=True,timeout=12,
+                            creationflags=console_flags())
     if result.returncode or result.stdout.strip()!=b"DIALOG REQUESTED":
         raise ValueError("Inspect Studio. If no dialog appeared, use File → Save to Roblox.")
 
@@ -415,7 +420,7 @@ def copy_prompt(text):
                    "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString($bytes))")
         subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-STA", "-Command", command],
                        input=base64.b64encode(text.encode("utf-8")), timeout=5,
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, creationflags=console_flags())
     else:
         raise OSError("Manual copy required.")
 
@@ -539,12 +544,12 @@ class UpdateHandler(BaseHTTPRequestHandler):
             pass  # Successfully closing the source also closes its plugin request.
 
 
-def serve_session(server, initial_timeout=180):
+def serve_session(server, initial_timeout=180, enabled=None):
     # Wait for an explicit connection, then require a live, opted-in plugin.
     server.connected = False
     server.expires = time.monotonic() + initial_timeout
     server.timeout = 1
-    while time.monotonic() < server.expires:
+    while time.monotonic() < server.expires and (enabled is None or enabled()):
         server.handle_request()
 
 
@@ -552,14 +557,120 @@ LABEL = "com.skill-roblox-devflow.places"
 ON_DEMAND = ("127.0.0.1", 48764)
 
 
-def configure_launcher(enable, state):
-    import plistlib
+def windows_command():
+    python = Path(sys.executable).with_name("pythonw.exe")
+    helper = Path(__file__).resolve()
+    command = f'"{python}" -B "{helper}" --windows-launcher'
+    if len(command.encode("utf-16-le")) > 520:
+        raise ValueError("Windows startup command exceeds 260 characters. Use a shorter installation path.")
+    return python, command
 
-    if sys.platform != "darwin":
-        raise ValueError("On-demand startup requires macOS.")
+
+def windows_enabled():
+    return update.install.windows_launcher() == windows_command()[1]
+
+
+def windows_worker(listener):
+    # Re-read the verified installation after upgrades. No pairing key in the startup entry.
+    state = json.loads((Path.home()/".skill-roblox-devflow/installation.json").read_bytes())
+    verify_installed_helper(state)
+    key = state.get("clipboardKey")
+    if not isinstance(key,str) or not re.fullmatch("[0-9a-f]{64}",key):
+        raise ValueError("Missing device pairing.")
+    serve_activated(listener,key,windows_enabled)
+
+
+def watch_requests(listener, enabled, worker):
+    import multiprocessing
+    import select
+
+    # The parent keeps the port reserved. Only one child accepts requests at a time.
+    context = multiprocessing.get_context("spawn")
+    while enabled():
+        if not select.select([listener],[],[],2)[0]:
+            continue
+        child = context.Process(target=worker,args=(listener,))
+        child.start()
+        child.join()
+        failed = child.exitcode != 0
+        child.close()
+        if failed:
+            raise ValueError("Companion exited unexpectedly. Check the managed installation.")
+
+
+def windows_listener():
+    import socket
+    listener = socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+    try:
+        listener.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        listener.bind(ON_DEMAND)
+        listener.listen()
+        return listener
+    except OSError:
+        listener.close()
+        raise
+
+
+def configure_windows(enable):
+    import winreg
+
+    install = update.install
+    python, command = windows_command()
+    previous = install.windows_launcher()
+    if previous is not None and previous != command:
+        raise ValueError("Windows startup entry differs. Inspect it before changing it.")
+    if not enable:
+        if previous is not None:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,install.WINDOWS_RUN,0,winreg.KEY_SET_VALUE) as key:
+                if windows_enabled():
+                    winreg.DeleteValue(key,install.WINDOWS_LAUNCHER)
+        print("DevFlow startup disabled. The launcher exits after pending requests finish.")
+        return
+    if not python.is_file():
+        raise ValueError("pythonw.exe not found next to Python. Use --places-session instead.")
+    try:
+        with windows_listener():
+            pass
+    except OSError as exc:
+        if previous is not None and getattr(exc,"winerror",None) in (10013,10048):
+            print("Already registered. Port in use; verify the connection in DevFlow.")
+            return
+        raise
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,install.WINDOWS_RUN,0,winreg.KEY_SET_VALUE) as key:
+        if install.windows_launcher()!=previous:
+            raise ValueError("Windows startup entry changed during setup.")
+        if previous is None:
+            winreg.SetValueEx(key,install.WINDOWS_LAUNCHER,0,winreg.REG_SZ,command)
+        try:
+            process = subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL)
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                print("DevFlow startup enabled for this Windows account. Check the connection in Studio.")
+                return
+            raise ValueError("Windows launcher exited during startup. Check localhost:48764.")
+        except (OSError,ValueError):
+            if previous is None and windows_enabled():
+                winreg.DeleteValue(key,install.WINDOWS_LAUNCHER)
+            raise
+
+
+def verify_installed_helper(state):
     helper = Path(__file__).resolve()
     if state["files"].get(str(helper)) != update.device.sha(helper.read_bytes()):
         raise ValueError("Run this command from the verified installed skill folder.")
+
+
+def configure_launcher(enable, state):
+    import plistlib
+
+    verify_installed_helper(state)
+    if sys.platform == "win32":
+        return configure_windows(enable)
+    if sys.platform != "darwin":
+        raise ValueError("On-demand startup requires macOS or Windows.")
+    helper = Path(__file__).resolve()
     path = update.device.check_path(Path.home() / "Library/LaunchAgents" / (LABEL + ".plist"))
     domain = f"gui/{os.getuid()}"
     config = plistlib.dumps(dict(
@@ -606,6 +717,10 @@ def activated_places(key):
     finally:
         lib.free.restype = None
         lib.free(fds)
+    serve_activated(listener,key)
+
+
+def serve_activated(listener,key,enabled=None):
     with listener, HTTPServer(ON_DEMAND, UpdateHandler, bind_and_activate=False) as server:
         if listener.getsockname() != ON_DEMAND:
             raise ValueError("Unexpected launcher address.")
@@ -614,7 +729,7 @@ def activated_places(key):
         server.server_name,server.server_port = ON_DEMAND
         server.pairing = key
         server.picker = PlacePicker()
-        serve_session(server, initial_timeout=10)
+        serve_session(server, initial_timeout=10, enabled=enabled)
 
 
 def main():
@@ -627,6 +742,12 @@ def main():
         raise ValueError("Install or update the managed DevFlow plugin first.")
     if sys.argv[1:] == ["--enable-on-demand"]:
         return configure_launcher(True,state)
+    if sys.argv[1:] == ["--windows-launcher"] and sys.platform=="win32":
+        verify_installed_helper(state)
+        if windows_enabled():
+            with windows_listener() as listener:
+                watch_requests(listener,windows_enabled,windows_worker)
+        return
     if sys.argv[1:] == ["--activated"] and sys.platform=="darwin":
         return activated_places(key)
     if sys.argv[1:] not in ([],["--places"],["--places-session"],["--collaboration"]):

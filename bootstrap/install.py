@@ -21,6 +21,20 @@ HOST_MARKERS = {
     "CODEX_THREAD_ID": "codex", "GEMINI_CLI": "gemini", "CURSOR_AGENT": "cursor",
 }
 MODEL = "SkillRobloxDevFlow.rbxmx"
+WINDOWS_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+WINDOWS_LAUNCHER = "Skill Roblox DevFlow"
+
+
+def windows_launcher():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_RUN) as key:
+            value, kind = winreg.QueryValueEx(key, WINDOWS_LAUNCHER)
+    except FileNotFoundError:
+        return None
+    if kind != winreg.REG_SZ or not value:
+        raise ValueError("Unexpected DevFlow startup entry. Inspect it before continuing.")
+    return value
 
 
 def detect(env):
@@ -109,6 +123,8 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
     state_dir = device.check_path(home / ".skill-roblox-devflow")
     if command=="uninstall" and (home / "Library/LaunchAgents/com.skill-roblox-devflow.places.plist").exists():
         raise ValueError("Run python3 automation/clipboard.py --disable-on-demand from the installed skill folder before uninstalling.")
+    if command=="uninstall" and sys.platform=="win32" and home==Path.home() and windows_launcher() is not None:
+        raise ValueError("Run py -3 automation\\clipboard.py --disable-on-demand from the installed skill folder before uninstalling.")
     receipt = state_dir / "installation.json"
     previous = device.read(receipt)
     legacy = home / ".roblox-devflow/installation.json"

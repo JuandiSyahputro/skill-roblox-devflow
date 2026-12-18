@@ -12,6 +12,12 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.16.0 — Windows on-demand companion (unreleased)
+
+- Opt in once per Windows account to start the launcher at sign-in. **Enable companion** and **Copy** can then wake the paired helper without a terminal.
+- Multiple Studio windows share one worker. It exits about a minute after the last connected local place stops renewing. The launcher remains available until disabled.
+- Companion settings now show the Windows startup entry and commands to enable and remove it.
+
 ## 2.15.1 — Smart Clipboard and companion settings
 
 - Under **Workspace → Companion settings**, verify Smart Clipboard without copying anything, switch to manual copy for this account on this device, or view the helper and plugin paths.
