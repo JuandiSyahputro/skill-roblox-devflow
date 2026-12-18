@@ -127,11 +127,36 @@ If the folder is missing, the skill can still be installed. Open Studio's **Plug
 
 Use `--skip-plugin` for a skill-only first installation. If an earlier `.rbxm` exists, review it and move it out of Plugins before installing `.rbxmx`. Keep only one copy active.
 
-## macOS on-demand startup
+## On-demand startup
+
+The optional launcher lets **Enable companion** and **Copy** start the paired helper without a terminal. This is a separate, per-user choice after a managed installation. Standalone plugins support manual copying only. Run the commands below from the verified installed skill folder, not a checkout or project workspace. No administrator privileges are needed.
+
+### Windows
+
+For OpenCode, open PowerShell and run:
+
+```powershell
+Set-Location "$HOME\.agents\skills\skill-roblox-devflow"
+py -3 automation\clipboard.py --enable-on-demand
+```
+
+For Claude Code, replace `.agents` with `.claude`. Use a Python installation with `pythonw.exe` beside `python.exe`. The command starts the launcher now and adds **Skill Roblox DevFlow** to the current user's Startup apps (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). The launcher reserves `127.0.0.1:48764` at sign-in. It waits for requests and shares one worker across Studio windows. Only the worker exits after inactivity.
+
+In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, Python is unavailable, the command exceeds the Windows path limit, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
+
+To remove the launcher before uninstalling, run this from the same installed folder with the same Python interpreter:
+
+```powershell
+py -3 automation\clipboard.py --disable-on-demand
+```
+
+This removes the matching startup entry. The launcher and its worker exit after pending requests finish. Turning off an entry in Windows Startup apps alone does not remove it. If you changed Python or moved the installation, inspect the existing entry before replacing it.
+
+### macOS on-demand startup
 
 Optional, once per Mac user: from the managed skill folder run `python3 automation/clipboard.py --enable-on-demand`. This installs `~/Library/LaunchAgents/com.skill-roblox-devflow.places.plist`. macOS reserves `127.0.0.1:48764` and launches the places helper when requested. No administrator privileges are required. Choose **Enable companion** in the paired plugin. Allow localhost if Studio asks. Desktop actions may need separate Accessibility permission for the launched process.
 
-To disable or before uninstalling, run `python3 automation/clipboard.py --disable-on-demand` from the same folder. This removes the registration and stops its helper. Windows and standalone installs do not register this launcher.
+To disable or before uninstalling, run `python3 automation/clipboard.py --disable-on-demand` from the same folder. This removes the registration and stops its helper.
 
 ## Verify the installation
 

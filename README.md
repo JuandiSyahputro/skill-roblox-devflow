@@ -137,7 +137,7 @@ After downloading, review the scope and choose **Install Now**. This rechecks th
 
 ## Place picker
 
-On an unpublished place, choose **Bahasa Indonesia** or **English** and see **How it works & file locations** before choosing a workspace. **Enable companion** connects to the manual helper or starts the [optional macOS launcher](INSTALL.md#macos-on-demand-startup) on demand. A verified connection takes you directly to workspace selection. Revisit **Companion settings** to change your choice.
+On an unpublished place, choose **Bahasa Indonesia** or **English** and see **How it works & file locations** before choosing a workspace. **Enable companion** connects to the manual helper or wakes the companion through the [optional Windows or macOS launcher](INSTALL.md#on-demand-startup). A verified connection takes you directly to workspace selection. Revisit **Companion settings** to change your choice.
 
 For manual startup, run `python3 automation/clipboard.py --places-session` (Windows: `py -3 automation\clipboard.py --places-session`) from the installed skill folder. Stop other manual modes first; they share a port. Allow `localhost:48763` if prompted and choose **Retry connection** within three minutes.
 

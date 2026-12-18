@@ -395,7 +395,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.15.1"
+local toolVersion = "2.16.0"
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
 local function newer(version)
@@ -1227,9 +1227,13 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
     local back = tr("Back","Kembali")
     local function files()
         section(tr("On this computer","Di komputer ini"))
-        note(tr("The helper runs on this computer, outside Studio. Manual: localhost:48763. macOS on demand: localhost:48764.",
-            "Pendamping berjalan di komputer ini, di luar Studio. Manual: localhost:48763. Otomatis di macOS: localhost:48764."))
+        note(tr("The helper runs on this computer, outside Studio. Manual: localhost:48763. On demand: localhost:48764.",
+            "Pendamping berjalan di komputer ini, di luar Studio. Manual: localhost:48763. Otomatis: localhost:48764."))
         note("macOS · ~/Library/LaunchAgents/com.skill-roblox-devflow.places.plist")
+        note("Windows · HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\nSkill Roblox DevFlow")
+        row(tr("Windows: the optional launcher starts at sign-in. The companion starts only when requested. Run these commands from the installed skill folder to enable or remove the launcher:",
+            "Windows: peluncur opsional aktif saat masuk. Pendamping hanya berjalan saat diminta. Jalankan perintah ini dari folder skill terpasang untuk mengaktifkan atau menghapus peluncur:"))
+        note("py -3 automation\\clipboard.py --enable-on-demand\npy -3 automation\\clipboard.py --disable-on-demand")
         row(tr("Helper · relative to your home folder (Claude Code uses .claude instead of .agents)",
             "Pendamping · dari folder pengguna (Claude Code memakai .claude sebagai pengganti .agents)"))
         note(".agents/skills/skill-roblox-devflow/automation/clipboard.py")
@@ -1296,8 +1300,8 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         elseif user<=0 then
             status.Text=tr("Sign in to Studio first.","Masuk ke Studio dahulu.")
         else
-            status.Text=tr("Connection failed. On macOS check the launcher and allow localhost:48764. For manual startup use the installed skill folder and allow localhost:48763.",
-                "Koneksi gagal. Di macOS periksa peluncur dan izinkan localhost:48764. Untuk mode manual gunakan folder skill terpasang dan izinkan localhost:48763.")
+            status.Text=tr("Connection failed. Check the Windows or macOS launcher and allow localhost:48764. For manual startup use the installed skill folder and allow localhost:48763.",
+                "Koneksi gagal. Periksa peluncur Windows atau macOS dan izinkan localhost:48764. Untuk mode manual gunakan folder skill terpasang dan izinkan localhost:48763.")
             row(tr("Retry connection","Coba lagi"),enable,true)
             note("macOS\npython3 automation/clipboard.py --places-session\nWindows\npy -3 automation\\clipboard.py --places-session")
             row(tr("Stop other DevFlow modes first. Use Ctrl+C to stop manually.","Hentikan mode DevFlow lain dahulu. Gunakan Ctrl+C untuk berhenti manual."))

@@ -4,17 +4,25 @@ import threading
 import time
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from bootstrap import fetch, install, update
 from automation import clipboard
+
+
+def single_session(listener):
+    # Use real spawn/socket transfer, but only an ephemeral port and synthetic pairing.
+    clipboard.ON_DEMAND = listener.getsockname()
+    enabled = iter([True, False])
+    clipboard.serve_activated(listener,"a"*32+"b"*32,lambda: next(enabled))
 
 
 class Bootstrap(unittest.TestCase):
@@ -337,6 +345,82 @@ for line in sys.stdin:
                     patch.object(server,"handle_request",side_effect=renew) as request:
                 clipboard.serve_session(server)
                 self.assertEqual(request.call_count,2)
+
+    def test_on_demand_workers_reuse_the_same_listener(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1",0))
+            listener.listen()
+            calls = iter([True,True,False])
+            errors = []
+            def serve():
+                try:
+                    clipboard.watch_requests(listener,lambda: next(calls),single_session)
+                except Exception as exc:
+                    errors.append(exc)
+            launcher = threading.Thread(target=serve,daemon=True)
+            launcher.start()
+            for body in ("prepare","12 connect -"):
+                client = http.client.HTTPConnection(*listener.getsockname(),timeout=15)
+                try:
+                    client.request("POST","/v1/copy" if body=="prepare" else "/v1/places",body,
+                                   {"X-DevFlow-Key":"a"*32,"X-DevFlow-Time":str(int(time.time()))})
+                    response=client.getresponse()
+                    self.assertEqual(response.status,200)
+                    data=json.loads(response.read())
+                    self.assertEqual(data["proof"],"b"*32)
+                    if body=="prepare":
+                        self.assertEqual(len(data["ticket"]),32)
+                    else:
+                        self.assertTrue(data["places"] and data["session"])
+                finally:
+                    client.close()
+            launcher.join(10)
+            self.assertFalse(launcher.is_alive())
+            self.assertEqual(errors,[])
+
+    def test_windows_opt_in_rollback_and_removal(self):
+        registry = MagicMock()
+        values = {}
+        def query(_,name):
+            if name not in values:
+                raise FileNotFoundError
+            return values[name],registry.REG_SZ
+        registry.QueryValueEx.side_effect=query
+        registry.SetValueEx.side_effect=lambda _,name,reserved,kind,data: values.update({name:data})
+        registry.DeleteValue.side_effect=lambda _,name: values.pop(name)
+        executable=self.home/"Python Runtime"/"python.exe"
+        executable.parent.mkdir()
+        executable.with_name("pythonw.exe").touch()
+        label=install.WINDOWS_LAUNCHER
+        with patch.dict(sys.modules,winreg=registry),patch.object(sys,"executable",str(executable)), \
+                patch.object(clipboard,"windows_listener"),patch.object(clipboard.subprocess,"Popen") as start:
+            start.side_effect=OSError("launch failed")
+            with self.assertRaises(OSError):
+                clipboard.configure_windows(True)
+            self.assertFalse(values)
+            start.side_effect=None
+            start.return_value.wait.side_effect=subprocess.TimeoutExpired("launcher",1)
+            clipboard.configure_windows(True)
+            self.assertIn("pythonw.exe\"",values[label])
+            self.assertTrue(values[label].endswith('clipboard.py" --windows-launcher'))
+            self.assertTrue(clipboard.windows_enabled())
+            with patch.object(clipboard,"windows_listener",side_effect=OSError("port busy")):
+                with self.assertRaises(OSError):
+                    clipboard.configure_windows(True)
+            self.assertEqual(start.call_count,2)
+            clipboard.configure_windows(False)
+            self.assertFalse(values)
+            values[label]="unrelated"
+            for enable in (False,True):
+                with self.assertRaisesRegex(ValueError,"differs"):
+                    clipboard.configure_windows(enable)
+            self.assertEqual(values[label],"unrelated")
+
+    @unittest.skipUnless(sys.platform=="win32","requires Windows exclusive socket binding")
+    def test_windows_exclusive_listener(self):
+        with patch.object(clipboard,"ON_DEMAND",("127.0.0.1",0)),clipboard.windows_listener() as first:
+            with patch.object(clipboard,"ON_DEMAND",first.getsockname()),self.assertRaises(OSError):
+                clipboard.windows_listener()
 
     def test_picker_reconnecting_window(self):
         pending = {"studios": [{"id": "local"}]}

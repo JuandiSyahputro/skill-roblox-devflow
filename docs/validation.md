@@ -1,5 +1,15 @@
 # Validation and troubleshooting
 
+### Windows on-demand launcher · v2.16.0
+
+Use a disposable Windows account, the managed installation and a disposable place. Record Windows, Python and Studio versions. Before opting in, confirm there is no **Skill Roblox DevFlow** Startup app. Run the [one-time setup](../INSTALL.md#on-demand-startup) twice. Confirm one current-user entry, one listener on `127.0.0.1:48764`, no terminal window and no request to elevate. Sign out and back in, then check the listener again.
+
+1. Use **Enable companion** on two unpublished places. Confirm one worker serves both. Close one window and verify the other stays connected after a minute. Close both; the worker should exit within about a minute while the listener remains.
+2. In a cloud test project, choose **Companion settings → Enable companion** and check that verifying the connection leaves the clipboard alone. Use **Copy**, paste in a blank editor, and compare the prompt. Check manual Ctrl+C too.
+3. Disable on-demand startup from the same installation. Confirm the entry is removed, the listener releases its port and no new worker appears after signing in again. Check manual startup on port 48763. Never replace a conflicting startup entry or terminate an unrelated program using the port.
+
+### Other validation
+
 For [AutoBackup](../skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review), use disposable places. Verify that a comparison creates no files and issues no Studio saves. Test a requested macOS export and a manual import. Open each exact file separately, check zero local IDs, compare against the cloud inventory and confirm `verified.json` appears only on success. Recheck both cloud sessions. Exercise truncated files, an incorrect session, a missing manifest and a changed destination in isolated fixtures. A failed or uncertain native submission requires inspection of the dialog and export path, never a second automatic press.
 
 For dependency review include duplicate lookup names, runtime creators, changed references, a different class at an existing path and a destination-only child under a changed root. Confirm no deletion is proposed. Check the exact generated release title, including any contributor suffix, before approval.
