@@ -12,7 +12,7 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.16.0 — Windows on-demand companion (unreleased)
+## 2.16.0 — Windows on-demand companion
 
 - Opt in once per Windows account to start the launcher at sign-in. **Enable companion** and **Copy** can then wake the paired helper without a terminal.
 - Multiple Studio windows share one worker. It exits about a minute after the last connected local place stops renewing. The launcher remains available until disabled.
