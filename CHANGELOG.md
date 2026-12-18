@@ -12,7 +12,26 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.13.0 — Team Create and Studio onboarding (unreleased)
+## 2.15.1 — Smart Clipboard and companion settings
+
+- Under **Workspace → Companion settings**, verify Smart Clipboard without copying anything, switch to manual copy for this account on this device, or view the helper and plugin paths.
+
+### Smart Clipboard
+
+- **Copy** (Indonesian: **Salin**) copies the displayed prompt through the paired companion. Each automation prompt has its own button.
+- Click the text to copy manually with Ctrl+C or ⌘C. If automatic copying fails, the prompt stays selected and shows the keyboard shortcut.
+
+### One-click companion on macOS
+
+- The optional macOS launcher starts the places helper on demand. **Enable companion** now goes straight to workspace selection after a verified connection without an agent prompt.
+
+### Companion onboarding and session lifecycle
+
+- Unpublished places now offer **Enable companion**, manual setup, language switching and local file locations before workspace selection.
+- **Enable companion** checks the paired helper. If the launcher is unavailable, follow the terminal instructions and retry.
+- New `--places-session` mode waits three minutes for a connection and exits about one minute after the last connected local place stops checking in. Manual `--places` still runs until stopped.
+
+## 2.13.0 — Team Create and Studio onboarding
 
 - Add **Install Now** to install from the verified ZIP without a second download. **Later** keeps the download available for review. Remove **Skip this version** and **Remind me tomorrow** from the update page.
 - Add **Download Now** for verified ZIP downloads through the paired update companion, with a manual GitHub link fallback. Show the Roblox place name instead of Studio's session placeholder.

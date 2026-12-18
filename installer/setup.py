@@ -22,7 +22,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.13.0"
+VERSION = "2.15.1"
 
 
 def default_home():

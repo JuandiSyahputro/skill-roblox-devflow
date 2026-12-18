@@ -213,12 +213,55 @@ end
 
 -- Device pairing for managed updates, place selection and collaboration.
 local clipboardKey = ""
+local http = game:GetService("HttpService")
+local companionPort, companionUser, companionLease = 48763, nil, nil
+local copySequence = 0
+local function clipboardRequest(port,body)
+    local response = http:RequestAsync({
+        Url="http://localhost:"..tostring(port).."/v1/copy",Method="POST",
+        Headers={["Content-Type"]="text/plain",["X-DevFlow-Key"]=clipboardKey:sub(1,32),
+            ["X-DevFlow-Time"]=tostring(os.time())},
+        Body=body,
+    })
+    assert(response.Success and response.StatusCode==200)
+    local result=http:JSONDecode(response.Body)
+    assert(type(result)=="table" and result.proof==clipboardKey:sub(33))
+    return result
+end
+
+local function manualCopyKey(user)
+    return "DevFlowManualCopy_"..tostring(user)
+end
+
+local function prepareCopy(localPlace,valid)
+    local port = if localPlace then companionPort else 48764
+    local ok,result = pcall(clipboardRequest,port,"prepare")
+    if not ok and not localPlace and valid() then
+        port = 48763
+        ok,result = pcall(clipboardRequest,port,"prepare")
+    end
+    if not ok or type(result.ticket)~="string" or #result.ticket~=32
+        or not result.ticket:match("^[a-f0-9]+$") or not valid() then return nil end
+    return port,result.ticket
+end
+
+local function copyPrompt(text,user,valid)
+    local localPlace = Project.isLocal(game.GameId,game.PlaceId)
+    if #clipboardKey~=64 or user<=0 or (localPlace and companionUser~=user)
+        or (not localPlace and plugin:GetSetting(manualCopyKey(user))==true) then return false end
+    local port,ticket=prepareCopy(localPlace,valid)
+    if not port then return false end
+    -- Only the handshake can fall back to another port. Never repeat a write.
+    return clipboardRequest(port,ticket.." "..text).copied==true
+end
+
 local function copyHint()
-    local hint = row(tr("Press ⌘C or Ctrl+C to copy, then paste into your agent.","Tekan ⌘C atau Ctrl+C, lalu tempel di chat agen."))
+    local hint = row(tr("For manual copy, click the prompt and press Ctrl+C or ⌘C.",
+        "Untuk menyalin manual, klik prompt lalu tekan Ctrl+C atau ⌘C."))
     hint.TextSize = 13
 end
 
-local function selectableText(text,label,validate,compact)
+local function selectableText(text,label,validate,compact,autoCopy)
     local box = row(text,nil,nil,true)
     box.ClearTextOnFocus = false
     box.TextEditable = false
@@ -252,20 +295,39 @@ local function selectableText(text,label,validate,compact)
             end
         end)
     end)
+    local button,lastRequest
     local function selectPrompt()
         if box.Parent~=panel or not widget.Enabled then return end
         if validate and not validate() then return end
         box:CaptureFocus()
         task.defer(selectAll)
+        if not autoCopy then return end
+        copySequence+=1
+        local request=copySequence
+        lastRequest=request
+        local user,universe,place=Studio:GetUserId(),game.GameId,game.PlaceId
+        local function valid()
+            return request==copySequence and widget.Enabled and box.Parent==panel
+                and RunService:IsEdit() and Studio:GetUserId()==user
+                and game.GameId==universe and game.PlaceId==place and (not validate or validate())
+        end
+        button.Text=tr("Copying…","Menyalin…")
+        local ok,copied=pcall(copyPrompt,text,user,valid)
+        if button.Parent~=panel or request~=lastRequest then return end
+        if request~=copySequence then button.Text=label return end
+        local feedback=if ok and copied then tr("Copied!","Tersalin!") else tr("Press Ctrl+C or ⌘C","Tekan Ctrl+C atau ⌘C")
+        button.Text=feedback
+        task.delay(2,function()
+            if button.Parent==panel and request==lastRequest then button.Text=label end
+        end)
     end
-    row(label,selectPrompt,true)
+    button=row(label,selectPrompt,true)
 end
 
-local function agentPrompt(text,name,validate,buttonLabel)
+local function agentPrompt(text,name,validate)
     section(name or tr("Prompt for your AI agent","Prompt untuk agen AI"))
     if indonesian then text ..= " Jawab dalam bahasa Indonesia." end
-    local label = if name then tr("Select "..name.." prompt","Pilih prompt "..name) else tr("Select prompt","Pilih prompt")
-    selectableText(text,buttonLabel or label,validate,name~=nil)
+    selectableText(text,tr("Copy","Salin"),validate,name~=nil,true)
     if not name then copyHint() end
 end
 
@@ -333,8 +395,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.13.0"
-local http = game:GetService("HttpService")
+local toolVersion = "2.15.1"
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
 local function newer(version)
@@ -747,18 +808,17 @@ local function automation(root,stillCurrent,previous)
         end
         return true
     end
-    local function option(name,instructions,buttonLabel)
+    local function option(name,instructions)
         agentPrompt(string.format(tr(
             "Load skill-roblox-devflow. %s: verify Edit mode, %s, universe %.0f, place %.0f and Studio user %.0f. Check rules and pending receipts. ",
             "Muat skill-roblox-devflow. %s: cek mode Edit, %s, universe %.0f, place %.0f, akun Studio %.0f, aturan dan operasi tertunda. "),
             name,env,game.GameId,game.PlaceId,Studio:GetUserId())..instructions..tr(
             " Never retry, change settings or publish.",
-            " Jangan ulangi, ubah pengaturan, atau publikasikan."),name,validate,buttonLabel)
+            " Jangan ulangi, ubah pengaturan, atau publikasikan."),name,validate)
     end
     option("AutoCommit & AutoSave",tr(
         "Confirm active Drafts Mode and AutoSaveWithNotes. Review my selected drafts. Show paths, diff, tests, generated commit message, proposed version and save notes. Request one explicit approval for all steps. Then commit just those drafts, verify shared source and draft removal, record the version, save once with notes and verify Version History.",
-        "Pastikan Drafts Mode dan AutoSaveWithNotes aktif. Tinjau draf pilihan saya. Tampilkan jalur, diff, hasil uji, usulan pesan commit, versi dan catatan penyimpanan. Minta satu persetujuan eksplisit untuk semua langkah. Setelah disetujui, commit draf pilihan saja, verifikasi sumber bersama dan penghapusan draf, catat versi, simpan sekali dengan catatan dan cek Version History."),
-        tr("Select combined prompt","Pilih prompt gabungan"))
+        "Pastikan Drafts Mode dan AutoSaveWithNotes aktif. Tinjau draf pilihan saya. Tampilkan jalur, diff, hasil uji, usulan pesan commit, versi dan catatan penyimpanan. Minta satu persetujuan eksplisit untuk semua langkah. Setelah disetujui, commit draf pilihan saja, verifikasi sumber bersama dan penghapusan draf, catat versi, simpan sekali dengan catatan dan cek Version History."))
     option("AutoCommit",tr(
         "Confirm active Drafts Mode. Let me select the drafts. Review them and show paths, diff, tests and a generated commit message. After my explicit approval, commit only those drafts once. Verify shared source and draft removal.",
         "Pastikan Drafts Mode aktif. Minta saya memilih draf. Tinjau dan tampilkan jalur, diff, hasil uji dan usulan pesan commit. Setelah saya setujui, commit hanya draf pilihan sekali. Verifikasi sumber bersama dan penghapusan draf."))
@@ -769,6 +829,7 @@ local function automation(root,stillCurrent,previous)
     row(back,previous)
 end
 
+local companionSetup
 local function device(root)
     local sessionKey = key()
     local acknowledged = plugin:GetSetting(sessionKey)==true
@@ -881,6 +942,10 @@ local function device(root)
             "Pengingat ditutup · Periksa perangkat ini untuk memverifikasi berkas di chat."))
         row(checkLabel,connect)
     end
+    local settingsLabel=tr("Companion settings","Pengaturan pendamping")
+    row(settingsLabel,function()
+        if stillCurrent() then companionSetup(returning(settingsLabel,home),stillCurrent) end
+    end)
     row(draftsLabel,drafts)
     local recovery = tr("Check an interrupted operation","Periksa proses yang terputus")
     row(recovery,function()
@@ -1134,9 +1199,9 @@ local function cloudExperience(previous,refresh)
     edit()
 end
 
-local function placeRequest(user,ticket,marker)
+local function placeRequest(user,ticket,marker,port)
     local response = http:RequestAsync({
-        Url="http://localhost:48763/v1/places",Method="POST",
+        Url="http://localhost:"..tostring(port or companionPort).."/v1/places",Method="POST",
         Headers={["Content-Type"]="text/plain",["X-DevFlow-Key"]=clipboardKey:sub(1,32),
             ["X-DevFlow-Time"]=tostring(os.time())},
         Body=string.format("%.0f %s %s",user,ticket,marker or "-"),
@@ -1145,6 +1210,147 @@ local function placeRequest(user,ticket,marker)
     local data = http:JSONDecode(response.Body)
     assert(type(data)=="table" and data.proof==clipboardKey:sub(33))
     return data
+end
+
+local function connected(user)
+    return user > 0 and user == companionUser
+end
+
+companionSetup = function(nextPage,cloudCurrent,verifiedPort)
+    local user = Studio:GetUserId()
+    local function valid()
+        if not widget.Enabled or not RunService:IsEdit() or Studio:GetUserId()~=user then return false end
+        if cloudCurrent then return cloudCurrent() end
+        return Project.isLocal(game.GameId,game.PlaceId)
+    end
+    local function home() companionSetup(nextPage,cloudCurrent) end
+    local back = tr("Back","Kembali")
+    local function files()
+        section(tr("On this computer","Di komputer ini"))
+        note(tr("The helper runs on this computer, outside Studio. Manual: localhost:48763. macOS on demand: localhost:48764.",
+            "Pendamping berjalan di komputer ini, di luar Studio. Manual: localhost:48763. Otomatis di macOS: localhost:48764."))
+        note("macOS · ~/Library/LaunchAgents/com.skill-roblox-devflow.places.plist")
+        row(tr("Helper · relative to your home folder (Claude Code uses .claude instead of .agents)",
+            "Pendamping · dari folder pengguna (Claude Code memakai .claude sebagai pengganti .agents)"))
+        note(".agents/skills/skill-roblox-devflow/automation/clipboard.py")
+        row(tr("Studio plugin · default paths","Plugin Studio · lokasi bawaan"))
+        note("macOS  ~/Documents/Roblox/Plugins/SkillRobloxDevFlow.rbxmx\nWindows  %LOCALAPPDATA%\\Roblox\\Plugins\\SkillRobloxDevFlow.rbxmx")
+        row(tr("Private pairing receipt · do not share","Berkas pemasangan pribadi · jangan dibagikan"))
+        note("~/.skill-roblox-devflow/installation.json")
+    end
+    local function enable()
+        if not valid() then return end
+        page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
+        local status = note(tr("Checking this computer…","Memeriksa komputer ini…"))
+        local paired = #clipboardKey==64
+        if paired and user>0 and cloudCurrent then
+            row(back,home)
+            local function current() return status.Parent==panel and valid() end
+            local port=prepareCopy(false,current)
+            if not current() then return end
+            if port then
+                plugin:SetSetting(manualCopyKey(user),false)
+                return companionSetup(nextPage,cloudCurrent,port)
+            end
+            page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
+            status=note("")
+        elseif paired and user>0 then
+            row(back,home)
+            local port = 48763
+            local ok,result = pcall(placeRequest,user,"connect",nil,port)
+            -- Only retry the read-only handshake, never a save or open action.
+            if not ok and valid() and status.Parent==panel then
+                port = 48764
+                ok,result = pcall(placeRequest,user,"connect",nil,port)
+            end
+            if not valid() or status.Parent~=panel then return end
+            page(tr("Connect the companion","Hubungkan pendamping"),home,"DEVFLOW")
+            status = note("")
+            if ok and result.places==true and type(result.session)=="boolean" then
+                companionPort = port
+                companionUser = user
+                local lease = {}
+                companionLease = lease
+                if result.session then
+                    local function renew()
+                        if companionLease~=lease then return end
+                        local alive = RunService:IsEdit() and Project.isLocal(game.GameId,game.PlaceId)
+                            and Studio:GetUserId()==user
+                        local success,data = false,nil
+                        if alive then success,data = pcall(placeRequest,user,"connect") end
+                        if companionLease~=lease then return end
+                        if success and data.places and data.session then
+                            task.delay(20,renew)
+                        else
+                            companionUser,companionLease=nil,nil
+                        end
+                    end
+                    task.delay(20,renew)
+                end
+                return nextPage()
+            end
+        end
+        if not paired then
+            status.Text=tr("This standalone plugin needs a paired installation. Follow INSTALL.md, then restart Studio.",
+                "Plugin mandiri ini perlu dipasangkan. Ikuti INSTALL.md, lalu mulai ulang Studio.")
+        elseif user<=0 then
+            status.Text=tr("Sign in to Studio first.","Masuk ke Studio dahulu.")
+        else
+            status.Text=tr("Connection failed. On macOS check the launcher and allow localhost:48764. For manual startup use the installed skill folder and allow localhost:48763.",
+                "Koneksi gagal. Di macOS periksa peluncur dan izinkan localhost:48764. Untuk mode manual gunakan folder skill terpasang dan izinkan localhost:48763.")
+            row(tr("Retry connection","Coba lagi"),enable,true)
+            note("macOS\npython3 automation/clipboard.py --places-session\nWindows\npy -3 automation\\clipboard.py --places-session")
+            row(tr("Stop other DevFlow modes first. Use Ctrl+C to stop manually.","Hentikan mode DevFlow lain dahulu. Gunakan Ctrl+C untuk berhenti manual."))
+        end
+        row(back,home)
+        files()
+    end
+    if cloudCurrent then
+        page(tr("Companion settings","Pengaturan pendamping"),nextPage,tr("WORKSPACE","RUANG KERJA"))
+        local manual=plugin:GetSetting(manualCopyKey(user))==true or #clipboardKey~=64
+        if verifiedPort then
+            note(tr("Connection verified","Koneksi terverifikasi").." · localhost:"..tostring(verifiedPort),colors.mint)
+        elseif manual then
+            note(tr("Manual copy · Ctrl+C or ⌘C","Salin manual · Ctrl+C atau ⌘C"))
+        else
+            note(tr("Smart Clipboard · On demand","Smart Clipboard · Sesuai kebutuhan"))
+        end
+        row(tr("Copy uses the helper for cloud projects on this device and Studio account. You can always click the prompt text to copy manually.",
+            "Salin menggunakan pendamping untuk proyek cloud di perangkat dan akun Studio ini. Klik teks prompt untuk menyalin manual kapan saja."))
+        row(if verifiedPort then tr("Check connection","Periksa koneksi") else tr("Enable companion","Aktifkan pendamping"),enable,true)
+        if not manual then
+            row(tr("Use manual copy only","Gunakan salin manual saja"),function()
+                if not valid() then return end
+                plugin:SetSetting(manualCopyKey(user),true)
+                home()
+            end)
+        end
+    else
+        page(tr("DevFlow companion","Pendamping DevFlow"),close,"LOCAL PLACE")
+        note(tr("Without the companion, Save Experience won’t open automatically and the experience picker won’t work. You can still use Studio’s File menu and Home.",
+            "Tanpa pendamping, Save Experience tidak terbuka otomatis dan pemilih experience tidak berfungsi. Menu File dan Home di Studio tetap bisa digunakan."),colors.warning)
+        row(tr("Enable companion","Aktifkan pendamping"),enable,true)
+        row(tr("Continue without companion","Lanjut tanpa pendamping"),function()
+            if valid() then
+                companionUser,companionLease=nil,nil
+                nextPage()
+            end
+        end)
+    end
+    row(tr("How it works & file locations","Cara kerja dan lokasi berkas"),function()
+        page(tr("Companion details","Detail pendamping"),home,"DEVFLOW")
+        row(back,home)
+        files()
+        if cloudCurrent then
+            row(tr("Checking the connection does not copy anything. Manual copy leaves updates and Team Create available.",
+                "Pemeriksaan koneksi tidak menyalin apa pun. Pembaruan dan Team Create tetap tersedia dalam mode manual."))
+        else
+            row(tr("Session mode checks the connection every 20 seconds while this local place is open. Saving stays in your hands. Updates and collaboration use separate modes.",
+                "Mode sesi memeriksa koneksi setiap 20 detik selama place lokal terbuka. Anda sendiri yang menyimpan. Pembaruan dan kolaborasi memakai mode terpisah."))
+        end
+    end)
+    languageEntry(home,valid)
+    if cloudCurrent then row(back,nextPage) else row(tr("Cancel","Batal"),close) end
 end
 
 local function existingExperience(previous)
@@ -1160,13 +1366,13 @@ local function existingExperience(previous)
     local function help(message,returnTo)
         page(title,returnTo,"ROBLOX CLOUD")
         if message then note(message,colors.warning) end
-        if #clipboardKey==64 then
+        if not connected(user) then
+            row(tr("Return to Companion settings to enable automatic opening.",
+                "Kembali ke Pengaturan pendamping untuk mengaktifkan pembukaan otomatis."))
+        else
             row(tr("Keep one other Studio window on the Start Page. Run the place picker from the installed skill folder:",
                 "Biarkan satu jendela Studio lain di Start Page. Jalankan pemilih place dari folder skill terpasang:"))
             note("Mac    python3 automation/clipboard.py --places\nWindows    py -3 automation\\clipboard.py --places")
-        else
-            row(tr("Automatic opening requires the managed plugin and place picker.",
-                "Pembukaan otomatis memerlukan plugin terkelola dan pemilih place."))
         end
         row(tr("Or save your local work and open the experience from Studio Home.",
             "Atau simpan pekerjaan lokal dan buka experience dari Studio Home."))
@@ -1175,7 +1381,7 @@ local function existingExperience(previous)
     local render
     local function browse(level,ticket,returnTo)
         if not currentPlace() then return end
-        if #clipboardKey~=64 then return help(nil,returnTo) end
+        if not connected(user) then return help(nil,returnTo) end
         page(labels[level],returnTo,"ROBLOX CLOUD")
         local loading = row(tr("Loading from Studio…","Memuat dari Studio…"))
         row(back,returnTo)
@@ -1302,7 +1508,7 @@ local function localWorkspace(previous,refresh)
             local manual = tr("If no dialog appears, choose File → Save to Roblox in Studio.",
                 "Jika dialog tidak muncul, pilih File → Save to Roblox di Studio.")
             status.Text = manual
-            if #clipboardKey~=64 then return end
+            if not connected(user) then return end
             status.Text = tr("Opening Save Experience…","Membuka Save Experience…")
             local flag
             local ok,result = pcall(function()
@@ -1362,7 +1568,11 @@ end
 
 local function newExperience(refresh)
     local function home() newExperience(refresh) end
-    page(tr("Where do you want to work?","Di mana Anda ingin bekerja?"),close,"LOCAL PLACE")
+    local function setup() companionSetup(home) end
+    page(tr("Where do you want to work?","Di mana Anda ingin bekerja?"),setup,"LOCAL PLACE")
+    if connected(Studio:GetUserId()) then
+        note(tr("Companion connected","Pendamping terhubung"),colors.mint)
+    end
     row(tr("Start on this computer or connect to a Roblox experience. You can move your local work later.",
         "Mulai di komputer ini atau hubungkan ke experience Roblox. Workspace lokal dapat dipindahkan nanti."))
     local localLabel = tr("Continue developing locally","Lanjut secara lokal")
@@ -1380,6 +1590,7 @@ local function newExperience(refresh)
     note(tr("Unpublished places don’t use Team Create drafts.","Place yang belum dipublikasikan tidak menggunakan draf Team Create."))
     updateEntry(home)
     languageEntry(home,function() return RunService:IsEdit() and Project.isLocal(game.GameId,game.PlaceId) end)
+    row(tr("Companion settings","Pengaturan pendamping"),setup)
     row(tr("Cancel","Batal"),close)
 end
 
@@ -1418,8 +1629,9 @@ local function show(startup)
     pendingCreation = nil
     if Project.isLocal(game.GameId,game.PlaceId) then
         widget.Enabled = true
-        return newExperience(function() show(false) end)
+        return companionSetup(function() newExperience(function() show(false) end) end)
     end
+    companionUser,companionLease=nil,nil
     local account=Studio:GetUserId()
     local initial = firstCloudScreen
     firstCloudScreen = false
@@ -1550,6 +1762,7 @@ local universeChanged = game:GetPropertyChangedSignal("GameId"):Connect(schedule
 local placeChanged = game:GetPropertyChangedSignal("PlaceId"):Connect(schedule)
 plugin.Unloading:Once(function()
     unloaded = true
+    companionUser,companionLease=nil,nil
     click:Disconnect()
     universeChanged:Disconnect()
     placeChanged:Disconnect()

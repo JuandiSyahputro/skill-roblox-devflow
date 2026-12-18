@@ -127,6 +127,12 @@ If the folder is missing, the skill can still be installed. Open Studio's **Plug
 
 Use `--skip-plugin` for a skill-only first installation. If an earlier `.rbxm` exists, review it and move it out of Plugins before installing `.rbxmx`. Keep only one copy active.
 
+## macOS on-demand startup
+
+Optional, once per Mac user: from the managed skill folder run `python3 automation/clipboard.py --enable-on-demand`. This installs `~/Library/LaunchAgents/com.skill-roblox-devflow.places.plist`. macOS reserves `127.0.0.1:48764` and launches the places helper when requested. No administrator privileges are required. Choose **Enable companion** in the paired plugin. Allow localhost if Studio asks. Desktop actions may need separate Accessibility permission for the launched process.
+
+To disable or before uninstalling, run `python3 automation/clipboard.py --disable-on-demand` from the same folder. This removes the registration and stops its helper. Windows and standalone installs do not register this launcher.
+
 ## Verify the installation
 
 1. **Files:** Check the `verify` report for the skill folder, plugin path, and notices. A missing plugin path means the plugin still needs setup, even if the skill verified successfully.

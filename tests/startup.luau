@@ -10,7 +10,11 @@ local function signal()
 end
 local pending = {}
 local task = {defer = function(fn) table.insert(pending, fn) end}
-function task.delay(_,fn,step) task.defer(function() fn(step) end) end
+local heartbeat
+function task.delay(seconds,fn,step)
+    if seconds==20 then heartbeat=fn return end
+    task.defer(function() fn(step) end)
+end
 local function flush()
     while #pending > 0 do table.remove(pending,1)() end
 end
@@ -21,11 +25,13 @@ function game:GetProductInfoAsync(place)
     error("Place metadata unavailable")
 end
 local requests = {}
+local clipboardWrites,copyOffline={},false
 local checks,updatesSent = 0,0
 local downloads=0
 local futureVersion = "99.10.0"
 local remoteVersion = futureVersion
 local pickerCalls = {}
+local connections = 0
 local dialogRequests, installs = 0,0
 local saveMarker
 local syncCalls,teamOn,draftsOn={},true,true
@@ -36,6 +42,17 @@ function game:JSONDecode(body)
         assets={{name="skill-roblox-devflow-"..remoteVersion..".zip",digest="sha256:"..string.rep("c",64)}}}
 end
 function game:RequestAsync(request)
+    if request.Url:find("/v1/copy") then
+        assert(managed and request.Headers["X-DevFlow-Key"]==string.rep("a",32))
+        if copyOffline then error("Offline") end
+        local ticket=string.rep("d",32)
+        if request.Body=="prepare" then
+            return {Success=true,StatusCode=200,Body={ticket=ticket,proof=string.rep("b",32)}}
+        end
+        assert(request.Body:sub(1,33)==ticket.." ")
+        table.insert(clipboardWrites,request.Body:sub(34))
+        return {Success=true,StatusCode=200,Body={copied=true,proof=string.rep("b",32)}}
+    end
     if request.Url:find("/v1/collaboration") then
         local op,bits=request.Body:match("^303 101 202 "..string.rep("c",32).." (%w+) (.+)$")
         assert(op and (op=="read" and bits=="-" or bits==(teamOn and "1" or "0")..(draftsOn and "1" or "0")))
@@ -45,6 +62,13 @@ function game:RequestAsync(request)
         return {Success=true,StatusCode=200,Body={proof=string.rep("b",32),team=teamOn,drafts=draftsOn}}
     end
     if request.Url:find("/v1/places") then
+        if request.Body=="303 connect -" then
+            connections+=1
+            if request.Url:find(":48763/") then error("Manual helper offline") end
+            assert(request.Url:find(":48764/"))
+            return {Success=true,StatusCode=200,Body={proof=string.rep(if connections==2 then "x" else "b",32),places=true,session=true}}
+        end
+        assert(request.Url:find(":48764/"))
         if request.Body=="303 save "..string.rep("c",32) then
             assert(saveMarker and saveMarker.Enabled)
             dialogRequests+=1
@@ -161,7 +185,7 @@ local function boot()
 end
 boot()
 flush()
-assert(widget.Enabled and #buttons()==6 and checks==1)
+assert(widget.Enabled and #buttons()==5 and checks==1 and connections==0)
 local localButton = buttons()[2]
 ids.GameId.fire()
 flush()
@@ -179,7 +203,32 @@ do
         end
         error("Missing local workspace field")
     end
+    selectRow("How it works & file locations")
+    selectRow("Back")
+    selectRow("Enable companion")
+    if managed then
+        selectRow("Retry connection")
+        assert(heartbeat and connections==4)
+        heartbeat()
+        assert(connections==5 and dialogRequests==0)
+        selectRow("Companion settings")
+    else
+        selectRow("Back")
+        assert(connections==0)
+    end
     selectRow("Bahasa Indonesia")
+    selectRow("Lanjut tanpa pendamping")
+    selectRow("Lanjut secara lokal")
+    selectRow("Buat workspace baru")
+    assert(dialogRequests==0)
+    selectRow("Kembali")
+    selectRow("Kembali")
+    if managed then
+        heartbeat()
+        assert(connections==5)
+        selectRow("Pengaturan pendamping")
+        selectRow("Aktifkan pendamping")
+    end
     selectRow("Lanjut secara lokal")
     assert(#buttons()==3 and buttons()[1].Text=="Buat workspace baru")
     selectRow("Lanjutkan workspace")
@@ -248,7 +297,7 @@ do
         selectRow("Back")
         selectRow("Back")
     end
-    assert(#buttons()==6)
+    assert(#buttons()==7)
 end
 local function field(name)
     for _,item in objects do
@@ -353,7 +402,7 @@ ids.PlaceId.fire()
 flush()
 assert(not widget.Enabled)
 click.fire()
-assert(widget.Enabled and #buttons()==6)
+assert(widget.Enabled and #buttons()==5)
 local profile="ALPHA"
 assert(placeHeader.Text=="Place1")
 configured = {Parent=game,GetAttribute=function(_,key) return if key=="Environment" then profile else "0.0.0" end}
@@ -395,7 +444,8 @@ if managed then
     assert(visible("https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/download/v"..futureVersion.."/skill-roblox-devflow-"..futureVersion..".zip"))
     choose("Back")
     choose("Ask my agent to update")
-    choose("Select prompt")
+    choose("Copy")
+    assert(visible("Copied!"))
     flush()
     assert(visible("Update with your agent") and updatesSent==0 and #requests==copies)
     choose("Back")
@@ -420,6 +470,39 @@ else
     choose("Back")
 end
 assert(visible("Project overview") and buttons()[1].Text=="Check this device")
+do
+    local writes,placeChecks=#clipboardWrites,connections
+    choose("Companion settings")
+    choose("How it works & file locations")
+    choose("Back")
+    if managed then
+        choose("Use manual copy only")
+        assert(visible("Manual copy · Ctrl+C or ⌘C"))
+        choose("Back")
+        choose("Check this device")
+        choose("Copy")
+        assert(visible("Press Ctrl+C or ⌘C"))
+        flush()
+        choose("Back")
+        choose("Companion settings")
+        copyOffline=true
+        choose("Enable companion")
+        assert(visible("Retry connection") and settings.DevFlowManualCopy_303)
+        copyOffline=false
+        choose("Retry connection")
+        assert(visible("Connection verified · localhost:48764") and not settings.DevFlowManualCopy_303)
+    else
+        choose("Enable companion")
+        assert(visible("This standalone plugin needs a paired installation. Follow INSTALL.md, then restart Studio."))
+        choose("Back")
+    end
+    assert(#clipboardWrites==writes and connections==placeChecks)
+    choose("Bahasa Indonesia")
+    assert(visible("Pengaturan pendamping"))
+    choose("Kembali")
+    assert(visible("Ringkasan proyek"))
+    choose("English")
+end
 local function selectedPrompt()
     for _,item in objects do
         if item.Parent and item.kind=="TextBox" and item:IsFocused() and item.SelectionStart==#item.Text+1 then return item.Text end
@@ -427,7 +510,7 @@ local function selectedPrompt()
     error("Expected full prompt selection")
 end
 choose("Team Create")
-assert(not visible("Check status") and not visible("Report checked status") and not visible("Select prompt"))
+assert(not visible("Check status") and not visible("Report checked status") and not visible("Copy"))
 if managed then
     assert(visible("Team Create  ·  On") and visible("Drafts Mode  ·  On"))
     buttons()[2].Activated.fire()
@@ -448,18 +531,29 @@ end
 choose("Back")
 choose("Check this device")
 assert(visible("Device requirements") and visible("Prompt for your AI agent"))
-assert(#buttons()==3 and buttons()[1].Text=="Select prompt")
+assert(#buttons()==3 and buttons()[1].Text=="Copy")
+local beforeManual=#clipboardWrites
+copyOffline=true
+choose("Copy")
+assert(visible("Press Ctrl+C or ⌘C"))
+flush()
+assert(selectedPrompt():find("workspace") and #clipboardWrites==beforeManual)
+copyOffline=false
 assert(visible("Done on this device") and not plugin.acknowledged)
 choose("Back")
 assert(not visible("Review script drafts"))
 choose("AutoCommit & AutoSave")
 local beforeAutomation=#requests
 assert(visible("AutoCommit") and visible("AutoSave") and #buttons()==4)
-assert(buttons()[1].Text=="Select combined prompt")
+assert(buttons()[1].Text=="Copy")
 for _,action in {"combined","AutoCommit","AutoSave","combined"} do
-    choose("Select "..action.." prompt")
+    local button=buttons()[({combined=1,AutoCommit=2,AutoSave=3})[action]]
+    assert(button.Text=="Copy")
+    button.Activated.fire()
+    assert(button.Text==(if managed then "Copied!" else "Press Ctrl+C or ⌘C"))
     flush()
     local text=selectedPrompt()
+    if managed then assert(clipboardWrites[#clipboardWrites]==text) else assert(#clipboardWrites==0) end
     assert(text:find("ALPHA, universe 101, place 202 and Studio user 303"))
     assert(text:find("explicit approval") and text:find("Never retry") and #requests==beforeAutomation)
     if action=="combined" then
@@ -470,11 +564,11 @@ for _,action in {"combined","AutoCommit","AutoSave","combined"} do
     else
         assert(text:find("Version History") and text:find("record the version if needed") and not text:find("Drafts Mode"))
     end
-    assert(visible("AutoCommit & AutoSave") and visible("Select AutoSave prompt"))
+    assert(visible("AutoCommit & AutoSave") and buttons()[3].Text=="Copy")
 end
 profile="PRODUCTION"
-choose("Select AutoCommit prompt")
-assert(visible("Project overview") and not visible("Select prompt"))
+buttons()[2].Activated.fire()
+assert(visible("Project overview") and not visible("Copy"))
 choose("AutoCommit & AutoSave")
 assert(visible("Production requires manual commits and saves.") and #buttons()==1)
 profile="ALPHA"
@@ -510,7 +604,7 @@ game.userId=303
 click.fire()
 local copies = #requests
 choose("Check this device")
-choose("Select prompt")
+choose("Copy")
 flush()
 local prompt = selectedPrompt()
 assert(prompt:find("universe 101, place 202") and not prompt:find("Team Create") and prompt:find("workspace") and prompt:find("ask before"))
@@ -526,15 +620,16 @@ choose("Done on this device")
 assert(settings.SkillRobloxDevFlowV2_101_202_303 and visible("Project overview"))
 assert(buttons()[1].Text=="AutoCommit & AutoSave")
 choose("Check an interrupted operation")
-choose("Select prompt")
+choose("Copy")
 flush()
 assert(selectedPrompt():find("Do not retry") and #requests==copies)
 choose("Back")
 choose("Bahasa Indonesia")
 assert(visible("Ringkasan proyek"))
 choose("AutoCommit & AutoSave")
-for _,action in {"gabungan","AutoCommit","AutoSave"} do
-    choose("Pilih prompt "..action)
+for index,action in {"gabungan","AutoCommit","AutoSave"} do
+    assert(buttons()[index].Text=="Salin")
+    buttons()[index].Activated.fire()
     flush()
     local text=selectedPrompt()
     assert(text:find("bahasa Indonesia") and text:find("Jangan ulangi"))
@@ -552,9 +647,10 @@ assert(not visible("Periksa status"))
 choose("Kembali")
 choose("Periksa perangkat ini")
 assert(visible("Persyaratan perangkat") and visible("Prompt untuk agen AI"))
-choose("Pilih prompt")
+choose("Salin")
 flush()
 assert(selectedPrompt():find("universe 101, place 202") and selectedPrompt():find("bahasa Indonesia"))
+if managed then assert(clipboardWrites[#clipboardWrites]==selectedPrompt()) end
 choose("Kembali")
 choose("Tutup")
 plugin.Unloading.fire()
@@ -588,6 +684,7 @@ inspectError,configured,game.userId=nil,nil,303
 game.GameId,game.PlaceId=0,0
 ids.GameId.fire()
 flush()
+choose("Continue without companion")
 choose("Continue developing locally")
 choose("Start a new workspace")
 game.PlaceId=808
@@ -628,6 +725,7 @@ choose("Cancel")
 assert(dialogRequests==priorRequests)
 game.GameId,game.PlaceId=0,0
 click.fire()
+choose("Continue without companion")
 choose("Continue developing locally")
 choose("Start a new workspace")
 plugin.Unloading.fire()

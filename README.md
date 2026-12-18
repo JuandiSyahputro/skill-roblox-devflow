@@ -101,20 +101,22 @@ Choose the row that matches what you see in Studio:
 
 | Your starting point | What to do in the wizard |
 | --- | --- |
-| **New Baseplate** | Choose **Continue developing locally → Start a new workspace**. With the paired `--places` helper, keep Studio in front to open **Save Experience**. Otherwise use **File → Save to Roblox**. Click **Save** in Studio. When both IDs arrive, choose **SINGLE**, **ALPHA**, **BETA** or **PRODUCTION**. Use **Help** to compare them. Review the place IDs and choose **Confirm setup** to install the rules. |
+| **New Baseplate** | Choose **Enable companion** or **Continue without companion**, then **Continue developing locally → Start a new workspace**. With the paired helper, keep Studio in front to open **Save Experience**. Otherwise use **File → Save to Roblox**. Click **Save** in Studio. When both IDs arrive, choose **SINGLE**, **ALPHA**, **BETA** or **PRODUCTION**. Use **Help** to compare them. Review the place IDs and choose **Confirm setup** to install the rules. |
 | **Offline notes only** | Save the local place file in Studio and ask your agent to create a local workspace. Keep its folder path and 32-character ID. |
 | **Returning to local work** | Open the saved place file. Choose **Continue developing locally → Resume a workspace**, paste the ID from the last folder in the workspace path, and send the prompt. Confirm the folder with your agent before resuming. |
 | **Switch from a local place to a cloud place** | Choose **Open an existing experience** → **Select Owner** → **Select Experience** → **Place** → **Open**. Follow [place picker setup](#place-picker) first. |
 | **Ready to put a local game on Roblox** | Choose **Create a cloud experience**, enter a name, select your personal account or a group, and choose an environment. **Create** shows instructions. In Studio’s Publish dialog, paste the name, choose the same owner and keep access private. Studio checks group permissions. Verify both IDs and confirm the environment in DevFlow. If you have a local workspace, [preview its migration](skills/skill-roblox-devflow/references/device.md#after-cloud-registration) before device setup. |
 | **Existing cloud place** | On first opening an unconfigured place, check both IDs on **Choose an environment**. For a single development place, select **SINGLE**. Review the settings before you choose **Confirm setup**. |
-| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check this device → Select prompt** and send it to your agent. After workspace verification, choose **Done on this device**. |
+| **Joining a team that already uses Skill Roblox DevFlow** | Choose **Check this device → Copy** and send the prompt to your agent. After workspace verification, choose **Done on this device**. |
 
 > [!TIP]
-> With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent's chat.
+> With the wizard focused, use **↑ / ↓** to move, **Enter** to choose and **←** to go back. Choose **Copy** below a prompt. When **Copied!** appears, paste into your agent's chat. To copy manually, click the prompt text and press **Ctrl+C** or **⌘C**. The text stays selected if the helper is unavailable.
 
 The **workspace** is a folder on your computer for Skill Roblox DevFlow instructions and notes. Open it in your agent next time. Keep saving your actual place file in Studio.
 
-Configured places open to **Project overview**. Already verified this workspace? Choose **Already checked — dismiss reminder**. This only hides the startup reminder for this account and place. Use **Check this device** again after changing computers or installations. Choose **Bahasa Indonesia** or **English** on the overview to switch the dashboard, device checks, recovery and release guidance.
+Configured places open to **Project overview**. Under **Workspace → Companion settings**, choose **Enable companion** to verify the connection without writing to the clipboard. **Use manual copy only** turns off automatic prompt copying for this Studio account across cloud projects on this device. You can also inspect file locations or change the language here.
+
+Already verified this workspace? Choose **Already checked — dismiss reminder**. This only hides the startup reminder for this account and place. Use **Check this device** again after changing computers or installations. Choose **Bahasa Indonesia** or **English** on the overview to switch the dashboard, device checks, recovery and release guidance.
 
 If a commit or save was interrupted, choose **Check an interrupted operation**. Send the read-only prompt to your agent before retrying. It compares local receipts with Studio and reports what was verified and what is still uncertain.
 
@@ -135,7 +137,11 @@ After downloading, review the scope and choose **Install Now**. This rechecks th
 
 ## Place picker
 
-Run `python3 automation/clipboard.py --places` (Windows: `py -3 automation\clipboard.py --places`) from the installed skill folder. Stop the update companion first; the modes share a port. Allow the managed plugin to connect to `localhost:48763` if prompted. Opening **Save Experience** uses the English Studio File menu and desktop accessibility, and does not require a second window. For **Open an existing experience**, keep exactly one other Studio window on the **Start Page** with the same account. Studio MCP lists personal and group experiences there.
+On an unpublished place, choose **Bahasa Indonesia** or **English** and see **How it works & file locations** before choosing a workspace. **Enable companion** connects to the manual helper or starts the [optional macOS launcher](INSTALL.md#macos-on-demand-startup) on demand. A verified connection takes you directly to workspace selection. Revisit **Companion settings** to change your choice.
+
+For manual startup, run `python3 automation/clipboard.py --places-session` (Windows: `py -3 automation\clipboard.py --places-session`) from the installed skill folder. Stop other manual modes first; they share a port. Allow `localhost:48763` if prompted and choose **Retry connection** within three minutes.
+
+Session mode exits about a minute after the last connected local place stops checking in. Closing only the plugin panel does not close the place. Manual `--places` mode requires Ctrl+C. Opening **Save Experience** uses the English Studio File menu and desktop accessibility, and does not require a second window. For **Open an existing experience**, keep exactly one other Studio window on the **Start Page** with the same account. Studio MCP lists personal and group experiences there.
 
 Choose an owner, experience and place. **Back** leaves the current place open. **Open** requests a switch in the initiating window. If Studio closes that window, the helper uses the same Start Page that supplied the choices. Handle Studio's save prompt yourself. The helper checks the destination IDs and reports the result in its terminal. If interrupted, inspect Studio before continuing. Choices expire after five minutes. Already-open destinations are blocked. Stop the picker with Ctrl+C. Without the helper, save your local work and open the place from Studio Home.
 
@@ -228,7 +234,7 @@ After a successful change in a configured Studio place, your agent asks what to 
 Choose **Review diff** to inspect the changes. **Keep Draft** leaves the work in place without a commit or version. Approval applies to the reviewed task only. A different scope or version needs fresh approval.
 
 - **Studio:** After a script task the agent compares editor and shared text and checks the Drafts panel. Choose **AutoCommit + AutoVersioning** to share the reviewed scripts, verify them and record one release, **AutoCommit only** to stop after sharing, or **AutoVersioning after manual commit** to commit yourself first. The agent must carry out the choice or identify the blocked step. Production commits and saves remain manual.
-- **AutoCommit & AutoSave:** From **Project overview**, choose **Select combined prompt** and paste the copied text into your AI chat. Review the selected drafts, commit message, version and save notes together. One explicit approval authorizes the eligible agent workflow to commit, verify, record the version, save with notes and verify Version History. For individual actions, **AutoCommit** commits selected drafts and **AutoSave** saves verified shared changes, reusing a matching unsaved version or proposing a new one. PRODUCTION remains manual.
+- **AutoCommit & AutoSave:** From **Project overview**, choose **Copy** below the combined prompt and paste the copied text into your AI chat. Review the selected drafts, commit message, version and save notes together. One explicit approval authorizes the eligible agent workflow to commit, verify, record the version, save with notes and verify Version History. For individual actions, **AutoCommit** commits selected drafts and **AutoSave** saves verified shared changes, reusing a matching unsaved version or proposing a new one. PRODUCTION remains manual.
 - **Existing drafts:** Ask your agent in chat to review the exact paths. Review the changes before approving any action.
 
 The agent follows the [Studio draft workflow](skills/skill-roblox-devflow/references/workflow.md#draft-decision) before editing. Refresh existing managed workspaces and start a new agent session after updating.
