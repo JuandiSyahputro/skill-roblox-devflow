@@ -17,10 +17,13 @@ Install Skill Roblox DevFlow once on each computer. You can do this before choos
 
 ## Install with your agent
 
+**For agents:** First read [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md) for download, installation, update and Windows validation requests. For “latest”, use the verified stable release ZIP rather than a branch archive. Stop after verification for download-only requests.
+
 Paste this into an AI coding agent that can browse the web, write files, and run commands:
 
 ```text
 Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
+Read skills/skill-roblox-devflow/references/update-and-validate.md first.
 Follow INSTALL.md, verify the installation, and tell me where the skill
 and Studio plugin were installed. Don't change a game yet.
 ```
@@ -142,7 +145,11 @@ py -3 automation\clipboard.py --enable-on-demand
 
 For Claude Code, replace `.agents` with `.claude`. Use a Python installation with `pythonw.exe` beside `python.exe`. The command starts the launcher now and adds **Skill Roblox DevFlow** to the current user's Startup apps (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). The launcher reserves `127.0.0.1:48764` at sign-in. It waits for requests and shares one worker across Studio windows. Only the worker exits after inactivity.
 
-In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, Python is unavailable, the command exceeds the Windows path limit, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
+In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, `pythonw.exe` is unavailable, the quoted startup command exceeds 260 characters, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
+
+DevFlow follows the Windows **app** color mode until you select **Light** or **Dark**. If the preference is unavailable, Studio supplies the theme. After an upgrade, reopen Studio and restart any manually running helpers. Check **Companion: Active** and the status above **Copy**. Press **Ctrl+C** on the selected prompt if automatic copying fails.
+
+For one-click updates, use the on-demand launcher on 48764 and run `py -3 automation\clipboard.py` from the installed skill directory on 48763. Manual `--places-session` and `--places` occupy the update port; use **Download from GitHub** in that mode. Project rules have a separate [review and rollback](docs/configuration.md#shared-rules).
 
 To remove the launcher before uninstalling, run this from the same installed folder with the same Python interpreter:
 
@@ -169,6 +176,8 @@ To disable or before uninstalling, run `python3 automation/clipboard.py --disabl
 When the developer later requests project setup, load the installed skill and ask which experience and place to configure. Each developer sets up their own device.
 
 ## Update an existing installation
+
+Updaters through v2.16.0 may omit the new `references/update-and-validate.md` from the installed skill. Read the guide in the verified ZIP under `skills/skill-roblox-devflow/references/`. To add the local copy, preview and run `bootstrap/install.py update` from that extracted package, then `verify` using the same agent.
 
 **Coming from v2.4.0 or earlier?** Older plugins cannot show the new notification. For a managed v2 installation, obtain a reviewed v2.5.0 or newer package first. Run the command below from that package after the release is published. For v1, use the migration steps above. Standalone users should replace their single plugin with the verified release `.rbxmx`. Move any old `.rbxm` out of Plugins first.
 

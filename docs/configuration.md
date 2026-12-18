@@ -2,6 +2,16 @@
 
 `ServerStorage.SkillRobloxDevFlow` belongs to one `(UniverseId, PlaceId)` pair. IDs are numeric attributes. `SchemaVersion` is 1. `Environment` is SINGLE, ALPHA, BETA or PRODUCTION. Never select a target by display name. Local `0/0` places use private `local/<uuid>` workspaces until [confirmed migration](../skills/skill-roblox-devflow/references/device.md#after-cloud-registration). Shared configuration requires two positive IDs. History is independent per place.
 
+## Shared rules
+
+`RulesVersion` (currently `1.1.0`) identifies the managed template set independently of `CurrentVersion`. New projects receive it at setup. For unversioned projects DevFlow looks for exact known templates. Unknown sets require manual review. Customized text is retained, missing managed entries are listed for restoration, and unrelated rules are untouched.
+
+Open **Preferences → Project rules**. SINGLE and ALPHA allow confirmation from the summary. BETA and PRODUCTION require **Review changes** first. Coordinate one reviewer per place in Team Create: DevFlow rechecks local state immediately before writing, but cannot lock remote editors. Backups under `RuleBackups` contain the managed text, SHA-256 digests, prior version, developer ID and UTC time. **Review rollback** previews the latest migration and refuses to overwrite changed targets. Neither operation saves or publishes.
+
+DevFlow 2.18.0 pauses project automation for newer `RulesVersion` values or an optional `MinimumToolVersion` above its tool version. Older clients without this check cannot enforce it.
+
+## Project structure
+
 ```text
 SkillRobloxDevFlow  [CurrentVersion = 0.0.0]
 ├── Configuration  [commit, version, save and task preferences]

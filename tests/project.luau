@@ -16,7 +16,13 @@ function Instance.new(class)
     })
 end
 function methods:IsA(class) return class == self._class end
-function methods:GetChildren() return self._children end
+function methods:GetChildren()
+    local children={}
+    for _,child in self._children do
+        if child.Parent==self then table.insert(children,child) end
+    end
+    return children
+end
 function methods:GetAttributes() return self._attrs end
 function methods:GetAttribute(key) return self._attrs[key] end
 function methods:SetAttribute(key,value) self._attrs[key] = value end
@@ -27,6 +33,13 @@ function methods:GetDescendants()
         for _,desc in child:GetDescendants() do table.insert(all,desc) end
     end
     return all
+end
+local Enum={HashAlgorithm={Sha256="SHA256"}}
+local game={}
+function game:GetService(name) assert(name=="EncodingService") return self end
+function game:ComputeBufferHash(value,algorithm)
+    assert(algorithm=="SHA256")
+    return buffer.fromstring((buffer.tostring(value)..string.rep(" ",32)):sub(-32))
 end
 local Project = (function()
 -- INSERT_PROJECT
@@ -43,6 +56,47 @@ local root = Project.create(storage,101,202,"ALPHA",false)
 assert(not pcall(Project.create,storage,101,202,"ALPHA",false))
 assert(not pcall(Project.inspect,storage,101,203))
 assert(Project.inspect(storage,101,202) == root)
+do
+    local rules=root.Rules
+    assert(not Project.rulesPlan(root).pending)
+    root:SetAttribute("RulesVersion",nil)
+    local prior=rules.ProjectInstructions.Value:split(" Review shared")[1]
+    rules.ProjectInstructions.Value=prior
+    rules.CommitRules.Value="Team policy"
+    local review=Project.rulesPlan(root)
+    assert(review.pending and review.changes==1 and review.custom==1)
+    rules.CommitRules.Value="Concurrent edit"
+    assert(not pcall(Project.migrateRules,storage,101,202,review,303,"UTC","backup"))
+    assert(not root.RuleBackups)
+    rules.CommitRules.Value="Team policy"
+    Project.migrateRules(storage,101,202,review,303,"UTC","backup")
+    assert(root.RuleBackups.backup.ProjectInstructions.Value==prior and rules.CommitRules.Value=="Team policy")
+    assert(not Project.rulesPlan(root).pending and root:GetAttribute("CurrentVersion")=="0.0.0")
+    assert(not pcall(Project.migrateRules,storage,101,202,review,303,"UTC","duplicate"))
+    local updated=rules.ProjectInstructions.Value
+    rules.ProjectInstructions.Value="Edited"
+    assert(not pcall(Project.rollbackPlan,storage,101,202,Project.rulesPlan(root)))
+    rules.ProjectInstructions.Value=updated
+    Project.rollbackRules(storage,101,202,Project.rollbackPlan(storage,101,202,Project.rulesPlan(root)))
+    assert(rules.ProjectInstructions.Value==prior and not root:GetAttribute("RulesVersion"))
+    root:SetAttribute("RulesVersion","2.0.0")
+    assert(not Project.compatible(root))
+    root:SetAttribute("RulesVersion",Project.rulesVersion)
+    root:SetAttribute("MinimumToolVersion","9.0.0")
+    assert(not Project.compatible(root))
+    root:SetAttribute("MinimumToolVersion",nil)
+    rules.ProjectInstructions.Value=updated
+    local missing=rules.VersioningRules
+    missing.Parent=nil
+    local repair=Project.rulesPlan(root)
+    assert(repair.pending and repair.items[3].state=="missing")
+    Project.migrateRules(storage,101,202,repair,303,"UTC","repair")
+    local restore=Project.rollbackPlan(storage,101,202,Project.rulesPlan(root))
+    assert(restore.items[3].value==missing.Value)
+    Project.rollbackRules(storage,101,202,restore)
+    assert(Project.rulesPlan(root).items[3].state=="missing")
+    rawset(missing,"Parent",rules)
+end
 assert(Project.bump("1.2.3","patch") == "1.2.4")
 assert(Project.bump("1.2.3","minor") == "1.3.0")
 assert(Project.bump("1.2.3","major") == "2.0.0")

@@ -26,6 +26,53 @@ def single_session(listener):
 
 
 class Bootstrap(unittest.TestCase):
+    def test_appearance_is_optional(self):
+        with patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, b"Dark\n", b"")
+            self.assertEqual(install.system_appearance(), "dark")
+            run.return_value = subprocess.CompletedProcess([], 1, b"", b"domain/default pair does not exist")
+            self.assertEqual(install.system_appearance(), "light")
+            run.side_effect = subprocess.TimeoutExpired("defaults", 1)
+            self.assertIsNone(install.system_appearance())
+        registry = MagicMock()
+        with patch.object(sys, "platform", "win32"), patch.dict(sys.modules, winreg=registry):
+            for value, expected in [(1, "light"), (0, "dark"), (2, None)]:
+                registry.QueryValueEx.return_value = value, registry.REG_DWORD
+                self.assertEqual(install.system_appearance(), expected)
+            registry.QueryValueEx.return_value = 1, registry.REG_SZ
+            self.assertIsNone(install.system_appearance())
+            registry.QueryValueEx.side_effect = FileNotFoundError()
+            self.assertIsNone(install.system_appearance())
+            registry.OpenKey.side_effect = PermissionError()
+            self.assertIsNone(install.system_appearance())
+
+    def test_windows_upgrade_from_receipt_without_appearance(self):
+        profile = self.home / "Player & Team (QA)" / "AppData" / "Local"
+        plugins = profile / "Roblox" / "Plugins"
+        plugins.mkdir(parents=True)
+        receipt = self.home / ".skill-roblox-devflow/installation.json"
+        with patch.object(install.platform, "system", return_value="Windows"), \
+                patch.dict(os.environ, LOCALAPPDATA=str(profile)), \
+                patch.object(install, "system_appearance", return_value=None):
+            install.manage(self.home, "install", "opencode")
+        state = json.loads(receipt.read_bytes())
+        state.pop("initialAppearance", None)
+        receipt.write_bytes(install.device.encode(state))
+        plugin = plugins / install.MODEL
+        self.assertEqual(plugin.read_bytes(), install.model(state["clipboardKey"]))
+        with patch.object(install, "system_appearance", return_value="light"):
+            self.assertEqual(install.manage(self.home, "verify", "opencode")["filesChangedOrPlanned"], 0)
+            install.manage(self.home, "update", "opencode")
+        self.assertEqual(plugin.read_bytes(), install.model(state["clipboardKey"], appearance="light"))
+        self.assertEqual(install.manage(self.home, "verify", "opencode")["filesChangedOrPlanned"], 0)
+
+    def test_initial_appearance_does_not_change_verified_plugin_bytes(self):
+        with patch.object(install, "system_appearance", return_value="dark"):
+            self.run_action("install")
+        self.assertIn(b'local initialAppearance = "dark"', (self.plugins / install.MODEL).read_bytes())
+        with patch.object(install, "system_appearance", return_value="light"):
+            self.assertEqual(self.run_action("verify")["filesChangedOrPlanned"], 0)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -44,7 +91,7 @@ class Bootstrap(unittest.TestCase):
         receipt.parent.mkdir()
         files = {}
         for path in [plugin, *(folder / key for key in install.payload()
-                               if not key.startswith("bootstrap/") and key not in ("studio-plugin/src/init.server.luau","installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py"))]:
+                               if not key.startswith("bootstrap/") and key not in ("studio-plugin/src/init.server.luau","installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py", "references/update-and-validate.md"))]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"previous")
             files[str(path)] = install.device.sha(b"previous")
@@ -207,10 +254,22 @@ class Bootstrap(unittest.TestCase):
         skill.unlink()
         self.assertEqual(update.apply_release(*args), 1)
         self.assertEqual(skill.read_bytes(), original)
+        guide = Path("references/update-and-validate.md")
+        self.assertEqual((skill.parent / guide).read_bytes(), (self.folder / guide).read_bytes())
         self.assertEqual(snapshot.read_bytes(), b"preserve")
         self.run_action("verify")
         with self.assertRaisesRegex(ValueError,"changed"):
             update.apply_release(*args)
+
+    def test_workspace_from_older_updater_without_guide(self):
+        self.run_action("install")
+        guide = Path("references/update-and-validate.md")
+        (self.folder / guide).unlink()
+        root = self.home / "workspace"
+        install.device.install(root, source=self.folder)
+        self.assertEqual(install.device.install(root, verify=True, source=self.folder), 0)
+        install.device.install(root, source=install.ROOT)
+        self.assertTrue((root / ".agents/skills/skill-roblox-devflow" / guide).is_file())
 
     def test_update_pins_release_before_download(self):
         self.run_action("install")
@@ -690,9 +749,9 @@ for line in sys.stdin:
             self.assertEqual(post("12 owners -",path)[0],400)
             self.assertEqual(post("12 connect -",path,**{"X-DevFlow-Key":"invalid"})[0],403)
             self.assertFalse(server.connected)
-            with patch.object(clipboard,"studio_call") as studio:
+            with patch.object(clipboard,"studio_call") as studio, patch.object(clipboard.update.install, "system_appearance", return_value="dark"):
                 self.assertEqual(json.loads(post("12 connect -",path)[1]),
-                                 dict(places=True,session=True,proof="b"*32))
+                                 dict(places=True,session=True,appearance="dark",proof="b"*32))
                 studio.assert_not_called()
             self.assertTrue(server.connected)
             self.assertLessEqual(server.expires,time.monotonic()+60)

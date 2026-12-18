@@ -469,7 +469,7 @@ class UpdateHandler(BaseHTTPRequestHandler):
                     if session:
                         self.server.expires = time.monotonic() + 60
                         self.server.connected = True
-                    return self.reply(dict(places=True, session=session),key[32:])
+                    return self.reply(dict(places=True, session=session, appearance=update.install.system_appearance()),key[32:])
                 if hasattr(self.server, "expires") and (
                         not self.server.connected or time.monotonic() >= self.server.expires):
                     raise ValueError

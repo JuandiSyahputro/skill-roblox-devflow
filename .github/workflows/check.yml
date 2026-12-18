@@ -1,10 +1,36 @@
 name: Check Skill Roblox DevFlow
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tested_sha:
+        description: Full commit SHA tested in live Windows Studio
+        required: true
+        type: string
+      windows_build:
+        description: Windows version and build
+        required: true
+        type: string
+      studio_build:
+        description: Roblox Studio version
+        required: true
+        type: string
+      evidence:
+        description: Reference to sanitized live test results (no secrets or game IDs)
+        required: true
+        type: string
+      live_passed:
+        description: All Windows Studio checks in docs/validation.md passed on this commit
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
   tests:
     strategy:
+      fail-fast: false
       matrix:
         # Use the Intel pool while hosted macOS ARM64 capacity is constrained.
         os: [ubuntu-latest, windows-latest, macos-26-intel]
@@ -35,7 +61,17 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $tools
           Get-Item "$tools\luau.exe", "$tools\luau-compile.exe" -ErrorAction Stop
           $tools >> $env:GITHUB_PATH
+      - name: Require Windows test dependencies
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) { throw 'Windows PowerShell 5.1 required' }
+          Get-Command luau.exe, luau-compile.exe, Set-Clipboard, Get-Clipboard -ErrorAction Stop
       - run: python -m unittest discover -s tests -v
+      - name: Exercise native Windows appearance and clipboard on the disposable runner
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: python -m tests.windows_smoke
       - if: runner.os == 'Windows'
         shell: powershell
         run: .\automation\windows\Test-Commit.ps1
@@ -46,3 +82,24 @@ jobs:
         run: cat automation/macos/Commit.js tests/commit-macos.js | osascript -l JavaScript
       - if: runner.os == 'Linux' || runner.os == 'Windows'
         run: python installer/package.py
+  release-readiness:
+    name: Windows release readiness
+    if: github.event_name == 'workflow_dispatch'
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Match live Windows Studio sign-off to this tested commit
+        env:
+          TESTED_SHA: ${{ inputs.tested_sha }}
+          WINDOWS_BUILD: ${{ inputs.windows_build }}
+          STUDIO_BUILD: ${{ inputs.studio_build }}
+          EVIDENCE: ${{ inputs.evidence }}
+          LIVE_PASSED: ${{ inputs.live_passed }}
+        run: |
+          if [[ "$TESTED_SHA" != "$GITHUB_SHA" || "$LIVE_PASSED" != true ||
+                ! "$WINDOWS_BUILD" =~ [0-9] || ! "$STUDIO_BUILD" =~ [0-9] ||
+                ! "$EVIDENCE" =~ [^[:space:]] ]]; then
+            echo "::error::Live Windows Studio sign-off is missing or does not match the tested commit."
+            exit 1
+          fi
+          echo "Windows CI and live Studio attestation verified for $GITHUB_SHA by $GITHUB_ACTOR." >> "$GITHUB_STEP_SUMMARY"

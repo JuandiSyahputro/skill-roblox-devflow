@@ -43,6 +43,8 @@ Remove personal details and private project data. If the issue could expose data
 
 ## Check your work
 
+**Release requirement:** Before tagging or publishing, require a successful [Windows release readiness](docs/validation.md#windows-release-sign-off) job for the exact release commit. The linked policy documents the one-time v2.18.0 exception for deferred live testing.
+
 For documentation, preview the Markdown and follow the links. For code changes, use Python 3.9+ and the [Luau CLI](https://github.com/luau-lang/luau/releases). Run these commands from the repository root:
 
 ```sh
