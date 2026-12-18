@@ -1,10 +1,12 @@
 #requires -Version 5.1
 [CmdletBinding(PositionalBinding=$false)]
 param(
-    [ValidateSet('diagnose','check','submit')][string]$Mode = 'check',
+    [ValidateSet('diagnose','check','submit','backup')][string]$Mode = 'check',
     [int]$StudioProcessId,
     [string]$DialogId,
-    [string]$Message
+    [string]$Message,
+    [string]$WindowTitle,
+    [string]$CopyName
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
@@ -62,7 +64,9 @@ function Get-FocusedDialog {
     return $null
 }
 
-function Get-CommitDialog {
+function Get-CommitDialog([switch]$Copy) {
+    $titles = @('Commit Draft','Commit Drafts','Commit Scripts','Commit Script Changes')
+    if ($Copy) { $titles = @('Download a Copy') }
     # Owned dialogs can appear under the Studio window or as desktop children.
     $filter = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$studio.Id)
@@ -71,14 +75,14 @@ function Get-CommitDialog {
         foreach ($node in $parent.FindAll([System.Windows.Automation.TreeScope]::Children, $filter)) {
             if ($node.Current.ControlType -ne [System.Windows.Automation.ControlType]::Window -or
                 $node.Current.ProcessId -ne $studio.Id -or
-                $node.Current.Name -notin 'Commit Draft','Commit Drafts','Commit Scripts','Commit Script Changes') { continue }
+                $node.Current.Name -cnotin $titles) { continue }
             $pattern = Get-Pattern $node ([System.Windows.Automation.WindowPattern]::Pattern) 'WindowPattern'
             if ($pattern.Current.IsModal -and $node.Current.IsEnabled -and !$node.Current.IsOffscreen) {
                 $found[(Get-ElementKey $node)] = $node
             }
         }
     }
-    if ($found.Count -ne 1) { throw "Expected one visible Studio commit modal; found $($found.Count)." }
+    if ($found.Count -ne 1) { throw "Expected one matching Studio modal; found $($found.Count)." }
     return @($found.Values)[0]
 }
 
@@ -137,6 +141,65 @@ function Get-CommitState([switch]$AllowBackground) {
     if (!$AllowBackground -and !$foreground) { throw 'Dialog focus changed.' }
     return [pscustomobject]@{ Key=$key; Field=$field; Button=$button; Enabled=$buttons[0].Current.IsEnabled
         Dialog=$dialog; Foreground=$foreground }
+}
+
+function Get-CopyState {
+    if ($studio.HasExited -or $window.Current.Name -cne $WindowTitle) { throw 'Studio window changed.' }
+    $dialog = Get-CommitDialog -Copy
+    if (!(Test-DialogFocus $dialog)) { throw 'Copy dialog focus changed.' }
+    $fields = @(Get-Controls $dialog ([System.Windows.Automation.ControlType]::Edit) |
+        Where-Object { $_.Current.Name -cin 'File name:', 'File name' })
+    $buttons = @(Get-Controls $dialog ([System.Windows.Automation.ControlType]::Button) |
+        Where-Object { $_.Current.Name -ceq 'Save' -and $_.Current.AutomationId -eq '1' })
+    if ($fields.Count -ne 1 -or $buttons.Count -ne 1 -or !$fields[0].Current.IsEnabled -or
+        $fields[0].Current.IsPassword) { throw 'Ambiguous copy controls.' }
+    $field = Get-Pattern $fields[0] ([System.Windows.Automation.ValuePattern]::Pattern) 'ValuePattern'
+    if ($field.Current.IsReadOnly) { throw 'Read-only filename.' }
+    $button = Get-Pattern $buttons[0] ([System.Windows.Automation.InvokePattern]::Pattern) 'InvokePattern'
+    $key = @((Get-ElementKey $dialog), (Get-ElementKey $fields[0]), (Get-ElementKey $buttons[0])) -join ':'
+    return [pscustomobject]@{ Key=$key; Field=$field; Button=$button; Dialog=$dialog; Enabled=$buttons[0].Current.IsEnabled }
+}
+
+function Complete-Copy($Target) {
+    $first = Get-CopyState
+    $expectedKey = $first.Key
+    if ($first.Field.Current.Value -cne '' -or (Test-Path -LiteralPath $Target)) { throw 'Existing filename or target.' }
+    $first.Field.SetValue($Target)
+    $last = Get-CopyState
+    if ($last.Key -cne $expectedKey -or !$last.Enabled -or $last.Field.Current.Value -cne $Target -or
+        (Test-Path -LiteralPath $Target) -or !(Test-DialogFocus $last.Dialog)) { throw 'Copy controls or destination changed.' }
+    $last.Button.Invoke()
+}
+
+function Invoke-LocalCopy {
+    if ($CopyName -cnotmatch '\ADevFlow-[a-f0-9]{32}\.rbxl\z' -or [string]::IsNullOrWhiteSpace($WindowTitle) -or
+        $window.Current.Name -cne $WindowTitle -or !$window.Current.IsEnabled -or $studio.HasExited) {
+        throw 'Invalid export or Studio window.'
+    }
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    if (!$docs -or !(Test-Path -LiteralPath $docs -PathType Container)) { throw 'Documents unavailable.' }
+    $target = Join-Path $docs $CopyName
+    Request-DialogFocus $window
+    $kind = [System.Windows.Automation.ControlType]::MenuItem
+    $menus = @(Get-Controls $window $kind | Where-Object { $_.Current.Name -ceq 'File' })
+    if ($menus.Count -ne 1 -or !(Test-DialogFocus $window)) { throw 'Cannot identify File menu.' }
+    $menu = Get-Pattern $menus[0] ([System.Windows.Automation.ExpandCollapsePattern]::Pattern) 'File menu'
+    $menu.Expand()
+    Start-Sleep -Milliseconds 200
+    $items = @(Get-Controls $menus[0] $kind | Where-Object { $_.Current.Name -ceq 'Download a Copy' })
+    if ($items.Count -ne 1 -or !$items[0].Current.IsEnabled -or $window.Current.Name -cne $WindowTitle -or
+        ![DevFlowAccess]::Foreground($window.Current.NativeWindowHandle, $studio.Id)) { throw 'Cannot identify Download a Copy.' }
+    $item = Get-Pattern $items[0] ([System.Windows.Automation.InvokePattern]::Pattern) 'Download a Copy'
+    $item.Invoke()
+    for ($i=0; $i -lt 40; $i++) {
+        Start-Sleep -Milliseconds 100
+        $focused = Get-FocusedDialog
+        if ($null -ne $focused -and $focused.Current.Name -ceq 'Download a Copy') {
+            Complete-Copy $target
+            return "COPY REQUESTED: $CopyName"
+        }
+    }
+    throw 'Inspect the existing export dialog manually.'
 }
 
 function Invoke-ApprovedCommit($ExpectedKey, $Text) {
@@ -254,7 +317,10 @@ if ($studio.Id -ne $StudioProcessId) { throw 'Studio PID changed.' }
 $gate = [Threading.Mutex]::new($false, "Local\SkillRobloxDevFlowCommit-$StudioProcessId")
 try {
     if (!$gate.WaitOne(0)) { throw 'A submission is already in progress.' }
-    try { Invoke-ApprovedCommit $DialogId $Message }
+    try {
+        if ($Mode -eq 'backup') { Invoke-LocalCopy }
+        else { Invoke-ApprovedCommit $DialogId $Message }
+    }
     finally { $gate.ReleaseMutex() }
 } finally {
     $gate.Dispose()

@@ -211,12 +211,11 @@ class Bootstrap(unittest.TestCase):
                 update.update(self.home, "3.0.0", "a"*64, None)
             download.assert_not_called()
 
-    def test_clipboard_loopback(self):
-        text = "Load skill-roblox-devflow. Verify ALPHA → BETA."
-        with clipboard.HTTPServer(("127.0.0.1",0), clipboard.PromptHandler) as server, \
-                patch.object(clipboard, "copy_prompt") as copy:
+    def test_update_only_loopback(self):
+        text = "2.10.0 " + "c"*64 + " global"
+        with clipboard.HTTPServer(("127.0.0.1",0), clipboard.UpdateHandler) as server:
             server.pairing = "a"*32 + "b"*32
-            def post(content=text, path="/v1/copy", **headers):
+            def post(content=text, path="/v1/update", **headers):
                 thread = threading.Thread(target=server.handle_request, daemon=True)
                 thread.start()
                 client = http.client.HTTPConnection(*server.server_address,timeout=3)
@@ -234,18 +233,11 @@ class Bootstrap(unittest.TestCase):
             self.assertEqual(post("unrelated")[0],400)
             self.assertEqual(post(text+"\nmore")[0],400)
             self.assertEqual(post(text+"a"*2048)[0],400)
-            copy.assert_not_called()
-            self.assertEqual(post(),(200,b"copied:"+b"b"*32))
-            copy.assert_called_once_with(text)
-            copy.side_effect = OSError("Clipboard busy")
-            self.assertEqual(post()[0],503)
             with patch.object(clipboard.update, "update", return_value=0) as apply:
-                request = "2.10.0 " + "c"*64 + " global"
-                self.assertEqual(post(request,"/v1/update",Origin="https://example.com")[0],403)
-                self.assertEqual(post(request,"/v1/update",**{"X-DevFlow-Key":"invalid"})[0],403)
-                self.assertEqual(post(request+" extra","/v1/update")[0],400)
+                self.assertEqual(post("Load skill-roblox-devflow. Verify ALPHA.", "/v1/copy")[0],403)
+                self.assertEqual(post(text+" extra")[0],400)
                 apply.assert_not_called()
-                self.assertEqual(post(request,"/v1/update"),(200,b"updated:2.10.0:0:"+b"b"*32))
+                self.assertEqual(post(),(200,b"updated:2.10.0:0:"+b"b"*32))
                 apply.assert_called_once_with(Path.home(),"2.10.0","c"*64,None)
 
     def test_release_fetch_is_data_only(self):

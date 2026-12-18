@@ -199,7 +199,7 @@ local function identity()
     note(string.format("Experience   %.0f\nPlace             %.0f",game.GameId,game.PlaceId))
 end
 
--- Populated only in the local managed plugin. Standalone models use selection.
+-- Legacy pairing field for managed updates only.
 local clipboardKey = ""
 local function agentPrompt(text)
     section(tr("Prompt for your AI agent","Prompt untuk agen AI"))
@@ -240,37 +240,6 @@ local function agentPrompt(text)
     row(tr("Select prompt","Pilih prompt"),selectPrompt,true)
     local hint = row(tr("Press ⌘C or Ctrl+C to copy, then paste into your agent.","Tekan ⌘C atau Ctrl+C, lalu tempel di chat agen."))
     hint.TextSize = 13
-    if #clipboardKey ~= 64 then return end
-    local button
-    local busy = false
-    local function copy()
-        if busy or promptBox ~= box or not widget.Enabled then return end
-        busy = true
-        button.Text = tr("Copying…","Menyalin…")
-        local ok, response = pcall(function()
-            return game:GetService("HttpService"):RequestAsync({
-                Url="http://127.0.0.1:48763/v1/copy", Method="POST", Body=text,
-                Headers={
-                    ["Content-Type"]="text/plain",
-                    ["X-DevFlow-Key"]=clipboardKey:sub(1,32),
-                    ["X-DevFlow-Time"]=tostring(os.time()),
-                },
-            })
-        end)
-        busy = false
-        if promptBox ~= box or not widget.Enabled then return end
-        if ok and response.Success and response.StatusCode==200 and response.Body=="copied:"..clipboardKey:sub(33) then
-            button.Text = tr("Copied!","Disalin!")
-            hint.Text = tr("Paste into your agent with ⌘V or Ctrl+V.","Tempel di chat agen dengan ⌘V atau Ctrl+V.")
-            hint.TextColor3 = colors.mint
-            return
-        end
-        button.Text = tr("Retry copy","Coba salin lagi")
-        hint.Text = tr("Automatic copy unavailable. Select the prompt and press ⌘C or Ctrl+C.","Pilih prompt lalu tekan ⌘C atau Ctrl+C untuk menyalin manual.")
-        hint.TextColor3 = colors.muted
-        if current == index + 1 then selectPrompt() end
-    end
-    button = row(tr("Copy with companion","Salin dengan companion"),copy)
 end
 
 local function close() widget.Enabled = false end
@@ -322,7 +291,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.11.0"
+local toolVersion = "2.12.0"
 local http = game:GetService("HttpService")
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false

@@ -130,18 +130,16 @@ Open **DevFlow updates** in the wizard. Choose **View changelog** to read the ch
 
 To install directly from Studio, choose **Install with companion**. For older versions, standalone plugins or terminal updates, see [Update an existing installation](INSTALL.md#update-an-existing-installation).
 
-## One-click prompt copy
+## Optional update companion
 
-The companion is optional. You can copy prompts manually, work with your agent and check for updates without it. For one-click copying or installation from Studio, use the managed plugin and run the companion from the installed skill folder:
+Choose **Select prompt**, press **⌘C** or **Ctrl+C**, then paste into your agent. Only direct update installation from Studio needs the companion. For that option, use the managed plugin and run the following command from the installed skill folder:
 
 | Computer | Command |
 | --- | --- |
 | Mac | `python3 automation/clipboard.py` |
 | Windows | `py -3 automation\clipboard.py` |
 
-Keep that terminal open. Click **Copy with companion** in Studio. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. When you see **Copied!**, paste with **⌘V** or **Ctrl+V**. If the permission prompt took a while, use **Retry copy**.
-
-Stop the companion with **Ctrl+C** in its terminal. If it’s unavailable, the wizard selects the text for **⌘C** or **Ctrl+C**. The standalone plugin uses **Select prompt** and manual copying.
+Keep that terminal open during installation. If Studio asks, allow the plugin to connect to `127.0.0.1:48763` on your computer. Stop the companion with **Ctrl+C** in its terminal after verification.
 
 ## Check Drafts Mode
 
@@ -193,7 +191,9 @@ Promotion keeps the source semantic version and creates one consolidated destina
 
 The agent coordinates Studio edits and checks the destination's Version History. The CLI alone does not copy a game or publish it. [Detailed workflow](skills/skill-roblox-devflow/references/workflow.md#environment-promotion)
 
-**v2.11 AutoBackup:** Ask for “Compare ALPHA and BETA and back up both places.” The agent can request a local `.rbxl` copy on macOS (English Studio, Documents selected), or check a manually exported `.rbxl` or `.rbxlx` on any platform. Backups live in `Documents/DevFlowBackups` and contain private game content. The agent reopens the files separately, compares their inventories and flags dependencies for review. [Coverage and commands](skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review)
+**AutoBackup:** Ask for “Compare ALPHA and BETA and back up both places.” The agent can request a local `.rbxl` copy on macOS (English Studio, Documents selected), or check a manually exported `.rbxl` or `.rbxlx` on any platform. This checkout stores new backups in `Documents/Roblox/DevFlowBackups` and still recognizes v2.11.0 backups in `Documents/DevFlowBackups`. These files contain private game content. The agent reopens the files separately, compares their inventories and flags dependencies for review. [Coverage and commands](skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review)
+
+**v2.12 release candidate:** Ask “Which BETA backups are verified? Keep the newest three” for a read-only retention report, or select a backup to [make a separate recovery copy](skills/skill-roblox-devflow/references/workflow.md#retention-and-recovery). Native Windows export is experimental; manual import remains available.
 
 ## Example prompts
 

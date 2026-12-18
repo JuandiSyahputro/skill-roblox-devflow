@@ -12,7 +12,15 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.11.0 — AutoBackup and dependency review (unreleased)
+## 2.12.0 — Workflow efficiency and AutoBackup improvements (release candidate)
+
+- Combine workspace verification, context changes and interrupted-operation status with `context --developer`. Existing approval and recovery rules still apply.
+- Store new backups in `Documents/Roblox/DevFlowBackups/`. The `backups` report also checks older folders in `Documents/DevFlowBackups/`. Retention protects the latest three verified copies by default and flags older copies for review without deleting files.
+- Use `recover` with the exact backup ID and SHA-256 to create a separate local working copy.
+- Add experimental Windows export for compatible English Studio dialogs. Manual `.rbxl` and `.rbxlx` import remains available.
+- Remove **Copy with companion** and clipboard access. Use **Select prompt** and ⌘C or Ctrl+C. The optional companion still supports direct update installation.
+
+## 2.11.0 — AutoBackup and dependency review
 
 - Request a local ALPHA or BETA copy on macOS or import a full place export on any platform.
 - Compare a separately reopened backup with the cloud inventory and keep SHA-256 receipts.
