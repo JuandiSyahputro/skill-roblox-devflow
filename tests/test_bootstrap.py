@@ -91,7 +91,7 @@ class Bootstrap(unittest.TestCase):
         receipt.parent.mkdir()
         files = {}
         for path in [plugin, *(folder / key for key in install.payload()
-                               if not key.startswith("bootstrap/") and key not in ("studio-plugin/src/init.server.luau","installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py"))]:
+                               if not key.startswith("bootstrap/") and key not in ("studio-plugin/src/init.server.luau","installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py", "references/update-and-validate.md"))]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"previous")
             files[str(path)] = install.device.sha(b"previous")
@@ -254,10 +254,22 @@ class Bootstrap(unittest.TestCase):
         skill.unlink()
         self.assertEqual(update.apply_release(*args), 1)
         self.assertEqual(skill.read_bytes(), original)
+        guide = Path("references/update-and-validate.md")
+        self.assertEqual((skill.parent / guide).read_bytes(), (self.folder / guide).read_bytes())
         self.assertEqual(snapshot.read_bytes(), b"preserve")
         self.run_action("verify")
         with self.assertRaisesRegex(ValueError,"changed"):
             update.apply_release(*args)
+
+    def test_workspace_from_older_updater_without_guide(self):
+        self.run_action("install")
+        guide = Path("references/update-and-validate.md")
+        (self.folder / guide).unlink()
+        root = self.home / "workspace"
+        install.device.install(root, source=self.folder)
+        self.assertEqual(install.device.install(root, verify=True, source=self.folder), 0)
+        install.device.install(root, source=install.ROOT)
+        self.assertTrue((root / ".agents/skills/skill-roblox-devflow" / guide).is_file())
 
     def test_update_pins_release_before_download(self):
         self.run_action("install")

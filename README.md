@@ -41,6 +41,7 @@ Copy this into **your AI agent's chat**:
 
 ```text
 Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
+Read skills/skill-roblox-devflow/references/update-and-validate.md first.
 Follow INSTALL.md, verify the skill and Studio plugin, and tell me if I need
 to grant permissions or finish any steps. Don't change a game yet.
 ```
@@ -52,6 +53,7 @@ Your agent should report where it installed the skill and plugin. If it couldn't
 
 ```text
 Tolong instal Skill Roblox DevFlow dari https://github.com/JuandiSyahputro/skill-roblox-devflow
+Baca skills/skill-roblox-devflow/references/update-and-validate.md dahulu.
 Ikuti INSTALL.md, verifikasi skill dan plugin Studio, lalu beri tahu saya jika
 ada izin atau langkah yang perlu saya selesaikan. Jangan ubah game dulu.
 ```
@@ -134,6 +136,14 @@ On new development profiles, assisted commits require approval and verified chan
 </details>
 
 ## Update DevFlow
+
+For an agent-assisted update, use the [download and Windows validation guide](skills/skill-roblox-devflow/references/update-and-validate.md). A short request is enough when the agent has loaded this skill:
+
+```text
+Load skill-roblox-devflow. Download the latest stable DevFlow, preview the update and offer Windows validation after installation.
+```
+
+The Studio **Ask my agent to update** prompt points to the same guide. **Download Now** uses the companion directly without invoking an AI agent.
 
 After Companion activation (or standalone manual entry), DevFlow checks the stable release before reviewing shared project rules. Daily checks reuse a result for 24 hours. **Remind me later** pauses the startup prompt for that version for 24 hours. Offline checks let setup continue. A previously verified download opens the installation review directly.
 

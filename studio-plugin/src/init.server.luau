@@ -814,7 +814,9 @@ local function updates(back,failed,startup)
         elseif waitingForCheck then waitingForCheck(ok) end
     end
     local function updatePrompt()
-        agentPrompt("Load skill-roblox-devflow. Check my installed version and verify the latest stable release at https://github.com/JuandiSyahputro/skill-roblox-devflow. Preview the managed update and ask before installing. Preserve local edits and game history.")
+        agentPrompt(tr(
+            "Load skill-roblox-devflow. Read references/update-and-validate.md first. Download and verify the latest stable release from https://github.com/JuandiSyahputro/skill-roblox-devflow. Preview the update and ask before installing. Offer Windows validation afterward. Do not change my game.",
+            "Muat skill-roblox-devflow. Baca references/update-and-validate.md dahulu. Unduh dan verifikasi rilis stabil terbaru dari https://github.com/JuandiSyahputro/skill-roblox-devflow. Tampilkan pratinjau dan minta izin sebelum menginstal. Tawarkan validasi Windows setelahnya. Jangan ubah game saya."))
         row("Back",home)
     end
     local function help()

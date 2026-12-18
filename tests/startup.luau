@@ -592,6 +592,7 @@ if managed then
     choose("Ask my agent to update")
     choose("Copy")
     assert(visible("Copied!"))
+    assert(clipboardWrites[#clipboardWrites]:find("references/update-and-validate.md",1,true))
     flush()
     assert(visible("Update with your agent") and updatesSent==0 and #requests==copies)
     choose("Back")

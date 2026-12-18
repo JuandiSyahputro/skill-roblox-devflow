@@ -106,6 +106,7 @@ def files():
     yield "skills/skill-roblox-devflow/SKILL.md"
     yield "skills/skill-roblox-devflow/references/workflow.md"
     yield "skills/skill-roblox-devflow/references/device.md"
+    yield "skills/skill-roblox-devflow/references/update-and-validate.md"
     yield "skills/skill-roblox-devflow/manifest.json"
 
 
@@ -125,6 +126,11 @@ def install(root, verify=False, *, plan=None, source=ROOT, version=VERSION):
             raise ValueError(f"Workspace v{installed} is newer than installer v{version}; update the installer first")
     for name in files():
         local = name.removeprefix(SKILL)
+        # A pre-2.18 updater copies only its own allowlist. An installed skill
+        # upgraded that way can still set up workspaces using the online guide.
+        if (local == "references/update-and-validate.md" and not (source / SKILL / "SKILL.md").is_file()
+                and not (source / local).exists() and dest + local not in hashes):
+            continue
         payload[dest + local] = (source / (name if (source / SKILL / "SKILL.md").is_file() else local)).read_bytes()
     # One authoritative skill. Thin entry points support agents without native discovery.
     pointer = ("For this Roblox workspace use the skill-roblox-devflow skill. If unavailable, read "

@@ -17,10 +17,13 @@ Install Skill Roblox DevFlow once on each computer. You can do this before choos
 
 ## Install with your agent
 
+**For agents:** First read [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md) for download, installation, update and Windows validation requests. For “latest”, use the verified stable release ZIP rather than a branch archive. Stop after verification for download-only requests.
+
 Paste this into an AI coding agent that can browse the web, write files, and run commands:
 
 ```text
 Please install Skill Roblox DevFlow from https://github.com/JuandiSyahputro/skill-roblox-devflow
+Read skills/skill-roblox-devflow/references/update-and-validate.md first.
 Follow INSTALL.md, verify the installation, and tell me where the skill
 and Studio plugin were installed. Don't change a game yet.
 ```
@@ -173,6 +176,8 @@ To disable or before uninstalling, run `python3 automation/clipboard.py --disabl
 When the developer later requests project setup, load the installed skill and ask which experience and place to configure. Each developer sets up their own device.
 
 ## Update an existing installation
+
+Updaters through v2.16.0 may omit the new `references/update-and-validate.md` from the installed skill. Read the guide in the verified ZIP under `skills/skill-roblox-devflow/references/`. To add the local copy, preview and run `bootstrap/install.py update` from that extracted package, then `verify` using the same agent.
 
 **Coming from v2.4.0 or earlier?** Older plugins cannot show the new notification. For a managed v2 installation, obtain a reviewed v2.5.0 or newer package first. Run the command below from that package after the release is published. For v1, use the migration steps above. Standalone users should replace their single plugin with the verified release `.rbxmx`. Move any old `.rbxm` out of Plugins first.
 

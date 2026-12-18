@@ -2,6 +2,8 @@
 
 ## Windows release sign-off
 
+**One-time maintainer exception — v2.18.0 only:** Require passing Windows, Linux and macOS CI for the candidate. Live Windows Studio validation may follow publication. Record it as pending, not passed. The normal sign-off below applies to subsequent releases.
+
 1. Check the candidate's full commit SHA and the `tests (windows-latest)` job. Require a successful run including the native smoke check, PowerShell tests and package build.
 2. Install that exact revision in a disposable Windows profile. Complete the Windows checks below, including the launcher and Studio desktop checks. Record the SHA, Windows and Studio builds, Python version, locale, scaling and per-check results. Keep credentials, pairing receipts and private place IDs out of evidence.
 3. Once the workflow is available on the default branch, choose **Actions → Check Skill Roblox DevFlow → Run workflow** on the tested revision. Enter the full SHA, builds and a sanitized evidence reference. Confirm live success only after every check passes. The workflow reruns the matrix and checks the attestation against the commit.

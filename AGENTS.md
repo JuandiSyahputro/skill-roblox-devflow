@@ -6,7 +6,7 @@
 
 | User request                              | Where to start                                                                                                                     |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| “Install this skill” or “Update Skill Roblox DevFlow”  | Follow [INSTALL.md](INSTALL.md). Install or maintain the user-level tools only. Never modify a game to install the skill.          |
+| Download, install, update or validate DevFlow | First read [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md). Follow only the requested scope. |
 | “Set up this place” or “Review my drafts” | Load the [operational skill](skills/skill-roblox-devflow/SKILL.md) and its references. Verify the selected Studio session in Edit mode.  |
 | “Improve Skill Roblox DevFlow”                         | Work in this repository. Keep the root [discovery instructions](SKILL.md) separate from the operational skill that gets installed. |
 

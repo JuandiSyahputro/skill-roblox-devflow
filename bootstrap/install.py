@@ -193,7 +193,8 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
         for relative, data in content.items():
             targets[folder / relative] = data
             if not relative.startswith("bootstrap/") and relative not in (
-                    "studio-plugin/src/init.server.luau", "installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py"):
+                    "studio-plugin/src/init.server.luau", "installer/release_notes.py", "installer/promotion.py", "automation/clipboard.py",
+                    "references/update-and-validate.md"):
                 old_paths.add(old_folder / relative)
     notices = []
     prior_plugin = state.get("plugins")

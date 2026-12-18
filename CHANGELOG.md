@@ -12,12 +12,14 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
-## 2.18.0 — Companion first and shared rules (unreleased)
+## 2.18.0 — Companion first and shared rules
 
+**Windows validation exception for v2.18.0 only:** Automated Windows checks are required before publication. Live Roblox Studio validation on Windows is pending and will follow release. Report issues with the Windows and Studio builds and reproduction steps.
+
+- Agent-assisted downloads and updates now use [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md). Download-only requests stop at ZIP verification. Windows users can request a live compatibility report.
 - Accept verified installations written by older updaters without appearance metadata. Fall back to the Studio theme if the Windows app preference becomes unavailable.
 - Check stable releases after activation, before project rules. Defer a release for 24 hours, resume a verified download or restart after installation.
 - Review shared rules separately. Preserve custom text, back up managed rules before approved changes, and review rollback from Project rules. Pause automation for newer requirements.
-
 - Each activation enables Smart Clipboard. A status line above each prompt’s **Copy** button confirms success or explains how to copy manually. Manual-only mode lasts until the next activation.
 - The footer offers **Light / Dark** (**Terang / Gelap**). The default follows the system until you choose a mode. Switching keeps the current screen, scroll position and form values.
 - Studio Slate pairs mist gray and graphite themes with blue actions, grouped navigation, compact project tools, labeled setup steps, version comparisons and distinct prompt fields.

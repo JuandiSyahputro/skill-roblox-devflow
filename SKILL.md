@@ -1,6 +1,6 @@
 ---
 name: skill-roblox-devflow
-description: Install or update Skill Roblox DevFlow from this repository, then onboard Roblox Studio developers and assist approved commits and versioning.
+description: Download the latest Skill Roblox DevFlow, install, update or validate it, then onboard Roblox Studio developers and assist approved commits and versioning.
 ---
 
 # Skill Roblox DevFlow · Skill entry point
@@ -10,6 +10,8 @@ description: Install or update Skill Roblox DevFlow from this repository, then o
 This file directs an AI agent to the right workflow. Copying this file alone does **not** install Skill Roblox DevFlow.
 
 ## Install or update the skill
+
+For downloads, installs, updates or Windows validation, first read [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md). A download request ends at ZIP verification.
 
 For “Install this skill” or “Instal skill ini”:
 
