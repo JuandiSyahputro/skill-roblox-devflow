@@ -33,8 +33,7 @@ function game:RequestAsync(request)
         return {Success=true,StatusCode=200,Body="updated:"..futureVersion..":0:"..string.rep("b",32)}
     end
     table.insert(requests,request)
-    if #requests==1 then error("Companion unavailable") end
-    return {Success=true,StatusCode=200,Body="copied:"..string.rep("b",32)}
+    error("Unexpected plugin request")
 end
 function game:IsLoaded() return false end
 function game:IsEdit() return true end
@@ -126,7 +125,7 @@ press(Enum.KeyCode.Down)
 assert(buttons()[2].BackgroundColor3==normal and buttons()[3].BackgroundColor3==selected)
 press(Enum.KeyCode.Return)
 assert(buttons()[1].Text=="Select prompt")
-local managed = buttons()[2].Text=="Copy with companion"
+assert(buttons()[2].Text=="Back")
 assert(#requests==0)
 press(Enum.KeyCode.Return)
 local box
@@ -134,22 +133,10 @@ for _,item in objects do if item.kind=="TextBox" and item.Parent then box=item e
 assert(box:IsFocused() and box.SelectionStart==#box.Text+1 and box.CursorPosition==1)
 assert(box.Text:find("101") and box.Text:find("202"))
 assert(#requests==0)
-if managed then
-    buttons()[2].Activated.fire()
-    flush()
-    assert(#requests==1 and buttons()[2].Text=="Retry copy")
-    assert(box:IsFocused() and box.SelectionStart==#box.Text+1)
-    assert(requests[1].Body==box.Text and requests[1].Headers["X-DevFlow-Key"]==string.rep("a",32))
-    buttons()[2].Activated.fire()
-    assert(#requests==2 and buttons()[2].Text=="Copied!")
-    buttons()[1].Activated.fire()
-    flush()
-end
 box.SelectionStart,box.CursorPosition=-1,45
 box.SelectionChanged.fire()
 flush()
 assert(not box:IsFocused())
-if managed then press(Enum.KeyCode.Down) end
 press(Enum.KeyCode.Return) -- Back from the migration prompt
 assert(buttons()[3].Text=="Preview local migration")
 assert(buttons()[3].BackgroundColor3==selected and buttons()[1].BackgroundColor3==normal)

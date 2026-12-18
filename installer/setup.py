@@ -22,7 +22,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = "skills/skill-roblox-devflow/"
 PROFILES = ("SINGLE", "ALPHA", "BETA", "PRODUCTION")
-VERSION = "2.11.0"
+VERSION = "2.12.0"
 
 
 def default_home():
@@ -782,6 +782,12 @@ def pending_receipt(raw):
     return receipt
 
 
+def scoped_status(args):
+    check_ids(args.developer, args.place)
+    state = Path.home()/".skill-roblox-devflow/drafts"/str(args.universe)/str(args.place)/str(args.developer)
+    return workflow_status(check_path(state))
+
+
 def workflow_status(state):
     """Never acquire a writing lock or infer success from an absent receipt."""
     raw = read(state / "pending.json")
@@ -930,10 +936,11 @@ def context_delta(raw, snapshot, universe, place):
 
 
 def local_copy(pid, window, folder):
-    """Request one local copy from an independently mapped macOS Studio process."""
-    if sys.platform != "darwin" or not pid or pid < 1 or not window:
-        raise ValueError("Use a verified macOS Studio PID and exact window title or supply --backup")
-    helper = "automation/macos/Commit.js"
+    """Request one local copy from an independently mapped Studio process."""
+    if sys.platform not in ("darwin", "win32") or not pid or pid < 1 or not window:
+        raise ValueError("Use a verified Studio PID and exact window title or supply --backup")
+    windows = sys.platform == "win32"
+    helper = "automation/windows/Commit.ps1" if windows else "automation/macos/Commit.js"
     manifest = ROOT / SKILL / "manifest.json"
     if not manifest.is_file():
         manifest = ROOT / "manifest.json"
@@ -944,10 +951,15 @@ def local_copy(pid, window, folder):
     path = check_path(folder / name)
     if path.exists():
         raise ValueError("Export path already exists")
+    if windows:
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        command = [str(shell), "-NoProfile", "-NonInteractive", "-Mta", "-File", str(ROOT / helper),
+                   "-Mode", "backup", "-StudioProcessId", str(pid), "-WindowTitle", window, "-CopyName", name]
+    else:
+        command = ["/usr/bin/osascript", "-l", "JavaScript", "-", "backup", str(pid), window, name]
     print(f"Local export requested: {path}. If interrupted, inspect before retrying.", file=sys.stderr, flush=True)
     try:
-        result = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-", "backup", str(pid), window, name],
-                                input=source, stdout=subprocess.PIPE, timeout=30)
+        result = subprocess.run(command, input=None if windows else source, stdout=subprocess.PIPE, timeout=30)
     except subprocess.TimeoutExpired as exc:
         raise ValueError("Inspect the open dialog and export path; do not retry") from exc
     if result.returncode or result.stdout.strip() != ("COPY REQUESTED: " + name).encode():
@@ -966,6 +978,11 @@ def local_copy(pid, window, folder):
     raise ValueError(f"Local copy unconfirmed. Inspect {path}; do not resubmit")
 
 
+def backup_roots():
+    roblox = default_home().parent
+    return check_path(roblox / "DevFlowBackups"), roblox.parent / "DevFlowBackups"
+
+
 def backup(args, history):
     check_ids(args.universe, args.place)
     check_ids(history["developer"], history["placeVersion"])
@@ -976,10 +993,9 @@ def backup(args, history):
         raise ValueError("Verify the ALPHA/BETA history export against the requested target")
     if args.backup and (args.pid is not None or args.window is not None):
         raise ValueError("Use an existing file OR request a local copy")
-    docs = default_home().parent.parent
-    base = check_path(docs / "DevFlowBackups")
-    base.mkdir(mode=0o700, exist_ok=True)
-    source = check_path(args.backup.absolute()) if args.backup else local_copy(args.pid, args.window, docs)
+    base, _ = backup_roots()
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    source = check_path(args.backup.absolute()) if args.backup else local_copy(args.pid, args.window, default_home().parent.parent)
     digest = promotion.copy_digest(source)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     folder = Path(tempfile.mkdtemp(prefix=stamp + "-", dir=base))
@@ -1020,12 +1036,17 @@ def check_backup_receipt(path, history, checksum):
         # Legacy developer-supplied copy; the manual reopen procedure still applies.
         return
     record = json.loads(manifest or b"{}")
+    if (not isinstance(record, dict) or record.get("historyDigest") != promotion.digest(history)
+            or any(record.get(k) != history[k] for k in ("universe","place","environment","version","developer","placeVersion"))):
+        raise ValueError("Reopen and verify the exact destination backup before promotion")
+    validate_receipt(path, record, checksum)
+
+
+def validate_receipt(path, record, checksum):
     verified = json.loads(read(path.parent / "verified.json") or b"{}")
     if (not isinstance(record, dict) or not isinstance(verified, dict)
             or record.get("file") != path.name or record.get("sha256") != checksum
             or record.get("restore") != "pending" or record.get("bytes") != path.stat().st_size
-            or record.get("historyDigest") != promotion.digest(history)
-            or any(record.get(k) != history[k] for k in ("universe","place","environment","version","developer","placeVersion"))
             or verified.get("restore") != "compared"
             or not isinstance(verified.get("inventoryDigest"), str)
             or not re.fullmatch(r"[a-f0-9]{64}", verified["inventoryDigest"])
@@ -1035,8 +1056,103 @@ def check_backup_receipt(path, history, checksum):
         raise ValueError("Reopen and verify the exact destination backup before promotion")
 
 
+def inspect_copy(folder, scope):
+    record = json.loads(read(check_path(folder) / "manifest.json") or b"{}")
+    if not isinstance(record, dict):
+        raise ValueError("Invalid manifest")
+    check_ids(record["universe"], record["place"])
+    if (record["universe"], record["place"], record["environment"]) != scope:
+        return None
+    check_ids(record["developer"], record["placeVersion"])
+    semver(record["version"])
+    stamp = record["createdUtc"]
+    time.strptime(stamp, "%Y%m%dT%H%M%SZ")
+    stem = f"{scope[2]}-v{record['version']}-{scope[1]}-{stamp}"
+    if (not folder.name.startswith(stamp + "-") or record["file"] not in (stem+".rbxl", stem+".rbxlx")
+            or record["restore"] != "pending" or not re.fullmatch("[a-f0-9]{64}", record["historyDigest"])):
+        raise ValueError("Invalid backup identity")
+    path = check_path(folder / record["file"])
+    digest = promotion.copy_digest(path)
+    if digest != record["sha256"] or path.stat().st_size != record["bytes"]:
+        raise ValueError("Backup changed")
+    verified = check_path(folder / "verified.json").exists()
+    if verified:
+        validate_receipt(path, record, digest)
+    return dict(id=folder.name, file=path.name, sha256=digest, bytes=record["bytes"],
+                createdUtc=stamp, placeVersion=record["placeVersion"], version=record["version"],
+                status="verified" if verified else "pending")
+
+
+def backup_catalog(scope, keep=3):
+    check_ids(*scope[:2])
+    if keep < 1 or scope[2] not in ("ALPHA", "BETA"):
+        raise ValueError("Use ALPHA or BETA and keep at least one recovery point")
+    base, legacy = backup_roots()
+    rows, issues = [], []
+    identifiers = {item.name for root in (base, legacy) if check_path(root).exists()
+                   for item in root.iterdir() if re.fullmatch(r"\d{8}T\d{6}Z-[\w-]+", item.name)}
+    for identifier in sorted(identifiers, reverse=True):
+        if (base / identifier).exists() and (legacy / identifier).exists():
+            issues.append(identifier)
+            continue
+        folder = (base if (base / identifier).exists() else legacy) / identifier
+        try:
+            row = inspect_copy(folder, scope)
+        except (OSError, ValueError, TypeError, LookupError, OverflowError):
+            issues.append(folder.name)
+            continue
+        if row:
+            row["legacy"] = folder.parent == legacy
+            rows.append(row)
+    verified = [r for r in rows if r["status"] == "verified"]
+    # Directory suffixes are random: protect all ties at the cutoff.
+    cutoff = verified[min(keep, len(verified))-1]["createdUtc"] if verified else None
+    for row in rows:
+        row["retention"] = ("protect" if row["status"] != "verified" or row["createdUtc"] >= cutoff
+                            else "review")
+    return dict(backups=rows, inspect=issues, reviewBytes=sum(r["bytes"] for r in rows if r["retention"] == "review"))
+
+
+def recover_copy(scope, identifier, checksum):
+    check_ids(*scope[:2])
+    if scope[2] not in ("ALPHA", "BETA") or not re.fullmatch(r"\d{8}T\d{6}Z-[\w-]+", identifier):
+        raise ValueError("Invalid backup selection")
+    base, legacy = backup_roots()
+    matches = [root / identifier for root in (base, legacy) if check_path(root / identifier).exists()]
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous backup ID")
+    folder = matches[0]
+    row = inspect_copy(folder, scope)
+    if not row or row["status"] != "verified" or row["sha256"] != checksum:
+        raise ValueError("Select an exact verified backup ID and SHA-256")
+    source = folder / row["file"]
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = Path(tempfile.mkdtemp(prefix="recovery-", dir=base)) / source.name
+    with source.open("rb") as src, target.open("xb") as dst:
+        shutil.copyfileobj(src, dst)
+    if promotion.copy_digest(target) != checksum or inspect_copy(folder, scope) != row:
+        raise ValueError("Recovery changed during copy; inspect both files")
+    return dict(file=str(target), sha256=checksum, status="open-separately")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] in (["backups"], ["recover"]):
+        recover = sys.argv[1] == "recover"
+        parser = argparse.ArgumentParser(prog=f"setup.py {sys.argv[1]}", allow_abbrev=False)
+        parser.add_argument("--universe", type=int, required=True)
+        parser.add_argument("--place", type=int, required=True)
+        parser.add_argument("--environment", choices=["ALPHA", "BETA"], required=True)
+        if recover:
+            parser.add_argument("--id", required=True)
+            parser.add_argument("--sha256", required=True)
+        else:
+            parser.add_argument("--keep", type=int, default=3)
+        args = parser.parse_args(sys.argv[2:])
+        scope = (args.universe, args.place, args.environment)
+        result = recover_copy(scope, args.id, args.sha256) if recover else backup_catalog(scope, args.keep)
+        sys.stdout.buffer.write(encode(result))
+        return
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Also: backups --help, recover --help")
     parser.add_argument("command", choices=["doctor", "local", "migrate", "migrate-v1", "install", "check", "context", "snapshot", "sync", "record", "draft-scan", "draft", "workflow", "history", "notes", "promote", "verify-promotion", "backup", "inventory", "dependencies", "verify-backup"])
     parser.add_argument("--pid", type=int, help="Independently verified Studio process for local copy")
     parser.add_argument("--window", help="Exact verified Studio window title")
@@ -1092,8 +1208,8 @@ def main():
         return
     if args.phase and args.command != "workflow":
         parser.error("--phase is only valid with workflow")
-    if args.developer is not None and args.phase != "status":
-        parser.error("--developer is only valid with workflow --phase status")
+    if args.developer is not None and args.phase != "status" and args.command != "context":
+        parser.error("--developer requires context or workflow --phase status")
     if args.phase in ("status", "preview") and (args.action or args.confirm is not None):
         parser.error("Read-only phases do not accept --action or --confirm")
     if args.path and args.command != "draft-scan":
@@ -1133,9 +1249,7 @@ def main():
     if args.command == "workflow" and not args.phase:
         parser.error("workflow requires --phase")
     if args.command == "workflow" and args.phase == "status":
-        check_ids(args.developer, args.place)
-        state = check_path(Path.home()/".skill-roblox-devflow/drafts"/str(args.universe)/str(args.place)/str(args.developer))
-        sys.stdout.buffer.write(encode(workflow_status(state)))
+        sys.stdout.buffer.write(encode(scoped_status(args)))
         return
     data = None
     if args.command in ("sync", "context", "record", "draft", "workflow", "notes", "promote", "verify-promotion"):
@@ -1196,7 +1310,11 @@ def main():
         install(root, True)
         current = read(root / ".skill-roblox-devflow/context.json")
         if args.command == "context":
-            sys.stdout.buffer.write(encode(context_delta(current, data, args.universe, args.place)))
+            result = context_delta(current, data, args.universe, args.place)
+            if args.developer is not None:
+                result["workspaceVersion"] = VERSION
+                result["workflow"] = scoped_status(args)
+            sys.stdout.buffer.write(encode(result))
             return
         print(root, "workspace:", VERSION, "snapshot:", sha(current) if current else "empty")
         return

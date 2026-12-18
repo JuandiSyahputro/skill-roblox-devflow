@@ -10,7 +10,7 @@ Check Drafts Mode with Experience Settings initially closed. Confirm the agent c
 
 In a disposable Studio session open **DevFlow updates → Check now**. Compare the stable version with `bootstrap/update.py --check`. Test daily checks off, manual refresh, offline access, skip, reminder and Back. Use a temporary installation for upgrade tests. Verify the reviewed version and digest, workspace inclusion, unchanged snapshots and conflicting-edit refusal.
 
-With the companion stopped, open a prompt and press Enter on **Select prompt**. Verify full selection and no localhost request. Check the same behavior under **Ask my agent to update** without starting installation. Test **Copy with companion** with the paired companion on macOS and Windows. Paste into a blank editor and compare the full text. Stop the companion, click again and check that the prompt is selected for manual copy. Test denied localhost access and confirm **Copied!** never appears on failure.
+In both managed and standalone plugins, press Enter on **Select prompt**. Verify full selection and no localhost request. Copy with ⌘C or Ctrl+C, paste into a blank editor and compare the full text. Check arrow navigation to Back. Repeat under **Ask my agent to update** in the managed plugin without starting installation.
 
 For promotion testing use separate disposable ALPHA, BETA and PRODUCTION places. Exercise **Release Manager** with keyboard navigation. Compare a two-change release, cancel first, then verify a separate full backup and approve a scoped transfer. Confirm one destination checkpoint, unchanged destination IDs, flags and prior history, and a matching numeric save with exact title and description. Reject an altered backup, changed source, pending drafts, duplicate transfer and missing readback. Try a second release to check the exclusive baseline. Confirm production requires manual commits and saves. Do not publish.
 
@@ -32,3 +32,9 @@ Before deployment use a **disposable saved development place** and a separate ac
 7. For ALPHA → BETA, verify a full backup, then promote one isolated module with explicit approvals. Compare the destination checkpoint, source and refreshed Version History. If Team Create retains the opening version, verify with the original save response, then compare the receipt with a fresh session readback. Both must identify the same cloud save. Test mismatched evidence offline; never repeat the save.
 
 If the toolbar is missing check the local Plugins folder, restart Studio in Edit mode and inspect Output. If the command says “Wrong Studio target”, refresh the Studio session list; never edit the command to bypass the check. An unsupported schema or duplicate target needs a maintainer's review.
+
+## v2.12.0 candidate verification
+
+macOS arm64, Studio 0.751.0.7511587: native **Download a Copy** produced a pending backup in `Documents/Roblox/DevFlowBackups`. The separately reopened file and independent recovery copy matched the cloud inventory (44 roots, 116 objects, 26 scripts), snapshot, history, references and selected settings. Three legacy backups passed local catalog checks. No cloud save or publish was used.
+
+The managed and standalone wizard simulations passed. In a live BETA Edit session, both candidate sources matched the checkout after normalizing the device key. A temporary in-memory call opened the wizard. **Check this device → Select prompt** focused the full 420-character prompt with the correct place ID and no companion copy button. **Back** returned to the home page. Discarding the preview restored v2.11.0 with the original plugin revision. Windows automation has simulation coverage only; confirm the native menu, modal and export on Windows before claiming live support.

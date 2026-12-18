@@ -37,7 +37,7 @@ A promoted version is a single destination entry, not a copy of the source confi
 
 ### Local place backups
 
-[AutoBackup](../skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review) is requested separately from a comparison. No Studio flag enables unattended exports. ALPHA and BETA copies use `Documents/DevFlowBackups/<UTC>-<unique>/`, separate from workspace repair backups. Keep the place, `manifest.json` and `verified.json` together. A missing or damaged managed receipt blocks promotion. Create and verify a fresh copy if the destination changes. A local place export does not back up cloud player data.
+[AutoBackup](../skills/skill-roblox-devflow/references/workflow.md#autobackup-and-dependency-review) is requested separately from a comparison. No Studio flag enables unattended exports. ALPHA and BETA copies use `Documents/Roblox/DevFlowBackups/<UTC>-<unique>/`, separate from workspace repair backups. Older backups in `Documents/DevFlowBackups` remain available in place. Keep the place, `manifest.json` and `verified.json` together. A missing or damaged managed receipt blocks promotion. Create and verify a fresh copy if the destination changes. A local place export does not back up cloud player data.
 
 ### Existing projects
 

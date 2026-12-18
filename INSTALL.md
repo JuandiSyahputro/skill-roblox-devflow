@@ -148,7 +148,7 @@ When the developer later requests project setup, load the installed skill and as
 
 The command shows the installed and latest stable versions and asks before downloading. Add `--check` to compare only, or `--global-only` to exclude workspaces. From v2.5.0 onward you can also run it from your installed skill folder.
 
-**In Studio:** Open **DevFlow updates**. Allow `api.github.com` for release checks. Use **Daily checks: On** to turn off the startup check, or **Check now** at any time. Choose **Ask my agent to update** and copy the prompt into your agent. For direct installation, start the optional [companion](README.md#one-click-prompt-copy), choose **Install with companion** (**Update now** in v2.8.0), review the scope, then **Download and install**. Restart Studio and your agent after verification. Restart the companion only if you use it.
+**In Studio:** Open **DevFlow updates**. Allow `api.github.com` for release checks. Use **Daily checks: On** to turn off the startup check, or **Check now** at any time. Choose **Ask my agent to update** and copy the prompt into your agent. For direct installation, start the optional [companion](README.md#optional-update-companion), choose **Install with companion** (**Update now** in v2.8.0), review the scope, then **Download and install**. Restart Studio and your agent after verification. Restart the companion only if you use it.
 
 By default both paths include existing managed local and cloud workspaces under `Documents/Roblox/SkillRobloxDevFlow`. Custom roots use the separate workspace instructions below. Updates stop on conflicting edits. Close other installers and reconcile the indicated files before retrying. Backups are under `~/.skill-roblox-devflow/backups`.
 

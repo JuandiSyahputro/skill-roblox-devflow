@@ -55,6 +55,70 @@ class SkillRobloxDevFlow(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.verify_backup(file,cloud,restored)
 
+    def test_retention_and_recovery(self):
+        cloud = self.inventory_case()
+        self.root.mkdir()
+        source = self.root / "source.rbxlx"
+        source.write_bytes(b'<roblox version="4"><Item class="Workspace"/></roblox>')
+        args = SimpleNamespace(universe=11, place=22, environment="BETA", backup=source, pid=None, window=None)
+        scope = (11, 22, "BETA")
+        with patch.object(tool, "default_home", return_value=self.root/"Roblox"/"Workspaces"):
+            self.assertEqual(tool.backup_catalog(scope)["backups"], [])
+            for day in (1, 2, 2, 3, 4):
+                with patch.object(tool.time, "strftime", return_value=f"2026010{day}T120000Z"):
+                    record = tool.backup(args, cloud["history"])
+                path = Path(record["directory"]) / record["file"]
+                if day != 3:
+                    restored = dict(cloud, localFile=True, studioId="local", file=path.name,
+                                    history=dict(cloud["history"], placeVersion=0))
+                    tool.verify_backup(path, cloud, restored)
+            path.write_bytes(b"broken")
+            report = tool.backup_catalog(scope, 1)
+            self.assertEqual(report["inspect"], [path.parent.name])
+            rows = report["backups"]
+            self.assertEqual([r["retention"] for r in rows], ["protect","protect","protect","review"])
+            self.assertEqual(report["reviewBytes"], source.stat().st_size)
+            self.assertFalse(tool.backup_catalog((11, 23, "BETA"))["backups"])
+            for key, digest in ((rows[0]["id"], rows[0]["sha256"]), ("../escape", "a"*64),
+                                (rows[-1]["id"], "0"*64), (path.parent.name, record["sha256"])):
+                with self.assertRaises(ValueError):
+                    tool.recover_copy(scope, key, digest)
+            original = path.parent.parent / rows[-1]["id"] / rows[-1]["file"]
+            for _ in range(2):
+                result = tool.recover_copy(scope, rows[-1]["id"], rows[-1]["sha256"])
+                copy = Path(result["file"])
+                self.assertEqual(copy.read_bytes(), source.read_bytes())
+                copy.write_bytes(b"working changes")
+                self.assertEqual(original.read_bytes(), source.read_bytes())
+            self.assertEqual(tool.backup_catalog(scope, 1), report)
+            base = self.root / "Roblox" / "DevFlowBackups"
+            self.assertEqual(original.parent.parent, base)
+            legacy = self.root / "DevFlowBackups" / original.parent.name
+            legacy.parent.mkdir()
+            original.parent.rename(legacy)
+            self.assertTrue(tool.backup_catalog(scope, 1)["backups"][-1]["legacy"])
+            restored = tool.recover_copy(scope, legacy.name, rows[-1]["sha256"])
+            self.assertEqual(Path(restored["file"]).parent.parent, base)
+            self.assertEqual((legacy / original.name).read_bytes(), source.read_bytes())
+            shutil.copytree(legacy, original.parent)
+            self.assertIn(legacy.name, tool.backup_catalog(scope)["inspect"])
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                tool.recover_copy(scope, legacy.name, rows[-1]["sha256"])
+            with self.assertRaises(ValueError):
+                tool.backup_catalog(scope, 0)
+
+    def test_windows_export_never_retries_uncertain_request(self):
+        with patch.object(tool.sys, "platform", "win32"), patch.dict(os.environ, SystemRoot="C:/Windows"), \
+                patch.object(tool.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=b"")) as run:
+            with self.assertRaisesRegex(ValueError, "do not resubmit"):
+                tool.local_copy(12, "Example - Roblox Studio", self.root)
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertIn("-File", command)
+            self.assertIn("backup", command)
+            self.assertIn("Example - Roblox Studio", command)
+            self.assertNotIn("-ExecutionPolicy", command)
+
     def test_backup_truncation_and_wrong_format(self):
         self.root.mkdir()
         for name,raw in (("place.rbxl",b"<roblox!\x89\xff\r\n\x1a\n"+bytes(18)),
@@ -318,6 +382,25 @@ class SkillRobloxDevFlow(unittest.TestCase):
         data["scan"]["flags"]["IncludeNewFiles"] = False
         with self.assertRaisesRegex(ValueError,"excluded"):
             tool.workflow(data,self.root,"preview")
+
+    def test_combined_intake_reads_only_selected_account(self):
+        current = dict(schema=1, universe=101, place=202, environment="ALPHA", version="1.0.1",
+                       memory={}, rules={}, flags={})
+        workspace = self.root/"projects/101/places/202"
+        workspace.mkdir(parents=True)
+        tool.install(workspace)
+        receipts = self.root/".skill-roblox-devflow/drafts/101/202"
+        (receipts/"77").mkdir(parents=True)
+        (receipts/"77/operation.lock").touch()
+        for developer, expected in (("77","legacy-lock"), ("78","no-pending-receipt")):
+            result = subprocess.run([sys.executable, "-B", str(tool.ROOT/"installer/setup.py"), "context",
+                                     "--universe","101","--place","202","--home",str(self.root),"--developer",developer],
+                                    input=tool.encode(current), capture_output=True,
+                                    env=dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["workflow"]["phase"], expected)
+        self.assertFalse((receipts/"78").exists())
+        self.assertTrue((receipts/"77/operation.lock").exists())
 
     def test_context_delta_detects_removal_and_drift(self):
         current = dict(schema=1,universe=101,place=202,environment="ALPHA",version="1.0.1",
@@ -893,7 +976,8 @@ class SkillRobloxDevFlow(unittest.TestCase):
         paired = plugin.replace('local clipboardKey = ""', 'local clipboardKey = "' + "a"*32 + "b"*32 + '"')
         self.assertNotEqual(plugin, paired)
         for source in (plugin, paired):
-            script.write_text(fixture.replace("-- INSERT_PLUGIN", source), encoding="utf-8")
+            mode = "local managed = true\n" if source == paired else "local managed = false\n"
+            script.write_text(mode + fixture.replace("-- INSERT_PLUGIN", source), encoding="utf-8")
             subprocess.run(["luau", str(script)], check=True, timeout=10)
 
     @unittest.skipUnless(shutil.which("luau-compile"), "install Luau CLI for compile checks")

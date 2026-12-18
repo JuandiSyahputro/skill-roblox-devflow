@@ -1,4 +1,21 @@
-# Developer experience audit: v2.8.1 → v2.9.0
+# Developer experience audit
+
+## After v2.11.0: local intake and backup operations
+
+| Task | Previous route | Development checkout |
+| --- | --- | --- |
+| Configured draft intake with a fresh snapshot | `check`, `context`, `workflow --phase status` | `context --developer D` verifies the workspace and returns its version, delta, base and scoped status together |
+| Review a scoped change | Runner and lower-level instructions overlap | One runner preview and one decision for eligible combined actions; no second adapter |
+| Find rollback candidates | Inspect each directory and reconcile manifest, receipt and file | One `backups` report; checks still read each matching file |
+| Prepare local recovery | Manually copy and recheck the chosen file | One `recover` command bound to the selected ID, profile, place and checksum |
+
+**Measurement:** macOS arm64, 11 alternating pairs of Python `-B` subprocess runs, temporary installed workspace, synthetic ALPHA snapshot with empty memory, no prior snapshot or receipt. Median elapsed time was **435.7 ms → 142.8 ms** for the three-command intake versus combined intake. Captured stdout was **365 → 291 bytes** (the old path length varies). These are local command measurements, not Studio timings or model token counts.
+
+Use the relevant reference section rather than replaying the full workflow in chat. Keep plans and hashes private. A recovery question still uses standalone status; a changed account, session, scope or live state requires fresh evidence. Separate export, promotion and destination commit decisions remain independent.
+
+**Validation boundary:** Synthetic file tests cover retention ties, corrupt and pending copies, scope isolation and independent recovery. PowerShell simulations on macOS exercise the submission decision, including changed controls and lost focus. Windows desktop verification still needs a disposable Studio place: check the exact menu and modal, Documents path, single export, manual fallback and separate reopen before treating native export as stable.
+
+## v2.8.1 → v2.9.0
 
 **Decision:** Make it possible to start work without repeating onboarding. Keep the verification needed for the particular operation. A developer who only wants to read release notes should not have to diagnose script drafts.
 

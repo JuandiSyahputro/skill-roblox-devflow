@@ -23,7 +23,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 # Load decision functions only. Do not run the helper entry point.
 $functions = $ast.EndBlock.Statements | Where-Object {
     $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-        $_.Name -in 'Invoke-ApprovedCommit','Select-Studio','Test-DesktopAccess'
+        $_.Name -in 'Invoke-ApprovedCommit','Select-Studio','Test-DesktopAccess','Complete-Copy'
 }
 foreach ($fn in $functions) { . ([scriptblock]::Create($fn.Extent.Text)) }
 
@@ -116,3 +116,28 @@ Test-Scenario focus 'Dialog focus changed' 1 0
 Test-Scenario mismatch 'Message readback mismatch' 1 0
 Test-Scenario disabled 'Message or button not ready' 1 0
 Test-Scenario uncertain '*Provider disconnected*' 1 1
+
+function Get-CopyState {
+    if ($field.Writes -and $scenario -eq 'swap') { $state.Key = 'other' }
+    return $state
+}
+$target = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString() + '.rbxl')
+foreach ($scenario in 'ok','swap','lateLoss','existing','mismatch','disabled') {
+    $field = [pscustomobject]@{ Current=@{Value=''}; Writes=0 }
+    $field | Add-Member ScriptMethod SetValue {
+        param($value)
+        $this.Writes++
+        if ($scenario -ne 'mismatch') { $this.Current.Value = $value }
+    }
+    $button = [pscustomobject]@{ Calls=0 }
+    $button | Add-Member ScriptMethod Invoke { $this.Calls++ }
+    $state = [pscustomobject]@{ Field=$field; Button=$button; Key='first'; Enabled=$scenario -ne 'disabled'
+        Dialog='approved'; Foreground=$true }
+    if ($scenario -eq 'existing') { $field.Current.Value='user.rbxl' }
+    if ($scenario -eq 'ok') { Complete-Copy $target }
+    elseif ($scenario -eq 'existing') { Expect-Block { Complete-Copy $target } 'Existing filename' }
+    else { Expect-Block { Complete-Copy $target } 'Copy controls' }
+    if ($button.Calls -ne [int]($scenario -eq 'ok') -or $field.Writes -ne [int]($scenario -ne 'existing')) {
+        throw "Unexpected copy action: $scenario"
+    }
+}

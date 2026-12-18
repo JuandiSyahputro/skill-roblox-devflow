@@ -18,7 +18,7 @@ From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 
 
 ## Workspace preflight
 
-Run `python3 installer/setup.py check --universe U --place P` from the reviewed **user-level installation** or current release checkout, not the project's own copy. Use the verified storage location, including `--home` for custom roots. If only a workspace copy is available, report its version and that freshness is unknown. Do not use the game's `CurrentVersion` as the tool version.
+From the reviewed **user-level installation** or current release checkout, use `python3 installer/setup.py context --universe U --place P --developer D --input SNAPSHOT` when a fresh snapshot and verified account are available. This includes managed-file verification and scoped receipt status. Otherwise use `python3 installer/setup.py check --universe U --place P`. Use `--home` for custom roots. If only a workspace copy is available, report its version and that freshness is unknown. Do not use the game's `CurrentVersion` as the tool version.
 
 Report missing, outdated, newer or conflicting files. For a check only, stop at reporting. For authorized device setup or upgrade, use `install` from the same reviewed root with identical IDs and storage options, then repeat `check`. Never downgrade or overwrite local edits. Continue read-only Studio checks independently; don't run stale workspace automation. A tool upgrade does not change the game's version or require a save.
 
@@ -37,9 +37,9 @@ When the agent next sees a selected cloud place, check whether the current works
 
 Run `python3 installer/setup.py migrate --local-id ID --universe U --place P` with the original `--home` if applicable. Show the preview and ask explicit permission to move this folder to this exact destination. Recheck Studio IDs, then repeat with `--confirm TOKEN` from the preview. Stop on any conflict; never merge or overwrite. Open the new folder and run `check` before normal cloud onboarding and sync. The retained `local.json` records provenance only. Do not upload private notes or assume the place itself was transferred.
 
-## Optional clipboard companion
+## Prompt selection and optional update companion
 
-Default to **Select prompt** and ⌘C or Ctrl+C. For one-click copy, use the managed plugin and verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root. Keep it running during use; Ctrl+C stops it. Never print or share the pairing key. The first **Copy with companion** click may request permission for `127.0.0.1:48763`. The standalone model uses manual selection.
+Use **Select prompt** and ⌘C or Ctrl+C in both plugins. Only **Install with companion** needs the paired helper. Verify `automation/clipboard.py` against the local manifest. With developer consent run `python3 automation/clipboard.py` (Windows: `py -3 automation\clipboard.py`) from the skill root for the update. Ctrl+C stops it. Never print or share the pairing key.
 
 ## Read-only permission diagnostics
 
@@ -52,7 +52,7 @@ Omit the PID argument or `-StudioProcessId PID` for discovery. Multiple candidat
 
 ## Local copy permissions
 
-For [AutoBackup](workflow.md#autobackup-and-dependency-review), verify the macOS helper checksum and use the same PID and read-only permission checks above. Capture the exact current window title, including the active script tab if present. Only the requested export may activate Studio and use **Download a Copy**. If the folder, dialog language or permissions differ, inspect the existing dialog and use manual export. Windows uses manual export.
+For [AutoBackup](workflow.md#autobackup-and-dependency-review), verify the platform helper checksum and use the same PID and read-only permission checks above. Capture the exact current window title, including the active script tab if present. Only the requested export may activate Studio and use **Download a Copy**. Experimental Windows support requires an English File menu, a focused **Download a Copy** modal, an empty **File name** field and a standard **Save** button. The helper supplies a unique absolute path under Documents. If controls, language or permissions differ, inspect the existing dialog and complete manually.
 
 ## Native dialog fallback
 
