@@ -160,6 +160,8 @@ py -3 automation\clipboard.py --enable-on-demand
 
 For Claude Code, replace `.agents` with `.claude`. Use a Python installation with `pythonw.exe` beside `python.exe`. The command starts the launcher now and adds **Skill Roblox DevFlow** to the current user's Startup apps (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). The launcher reserves `127.0.0.1:48764` at sign-in. It waits for requests and shares one worker across Studio windows. Only the worker exits after inactivity.
 
+Setup waits up to five seconds for the launcher to confirm it is listening. Running the command again after success reuses the existing launcher. If another setup is still running, let it finish first. A launcher from an earlier build may still hold the port without reporting readiness. After an upgrade, save your work and sign out and back in to restart that launcher. If the port is still unavailable, inspect the conflict rather than stopping an unknown process.
+
 In Studio choose **Enable companion**, allow `localhost:48764` if prompted, and check the connection. Windows can delay startup after sign-in. If startup is disabled by policy, `pythonw.exe` is unavailable, the quoted startup command exceeds 260 characters, or the port is occupied, use `py -3 automation\clipboard.py --places-session` with a working Python installation on port 48763 instead.
 
 DevFlow follows the Windows **app** color mode until you select **Light** or **Dark**. If the preference is unavailable, Studio supplies the theme. After an upgrade, reopen Studio and restart any manually running helpers. Check **Companion: Active** and the status above **Copy**. Press **Ctrl+C** on the selected prompt if automatic copying fails.

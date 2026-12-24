@@ -611,7 +611,65 @@ def windows_listener():
         raise
 
 
+@contextmanager
+def windows_marker(name, *, probe=False):
+    """Session-local lifetime marker. Probes must never create a ready marker."""
+    import ctypes
+    from ctypes import wintypes
+
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    api.CloseHandle.argtypes = [wintypes.HANDLE]
+    api.CloseHandle.restype = wintypes.BOOL
+    if probe:
+        api.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        api.OpenMutexW.restype = wintypes.HANDLE
+        handle = api.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
+        if not handle and ctypes.get_last_error() == 2:  # ERROR_FILE_NOT_FOUND
+            yield False
+            return
+    else:
+        api.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+        api.CreateMutexW.restype = wintypes.HANDLE
+        ctypes.set_last_error(0)
+        handle = api.CreateMutexW(None, False, name)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not probe and ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            raise ValueError("DevFlow launcher operation already in progress. Retry after it finishes.")
+        yield True
+    finally:
+        api.CloseHandle(handle)
+
+
+def windows_ready_name(command):
+    return "Local\\DevFlow.Places.Ready." + update.device.sha(command.encode("utf-8"))
+
+
+def windows_ready(command):
+    with windows_marker(windows_ready_name(command), probe=True) as ready:
+        return ready
+
+
+def wait_for_launcher(process, command, timeout=5):
+    deadline = time.monotonic() + timeout
+    while process.poll() is None:
+        if windows_ready(command) and process.poll() is None:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("Windows launcher readiness timed out. Check localhost:48764.")
+        time.sleep(min(0.05, remaining))
+    raise ValueError("Windows launcher exited during startup. Check localhost:48764.")
+
+
 def configure_windows(enable):
+    # Serialize the registry check, launch and rollback across setup processes.
+    with windows_marker("Local\\DevFlow.Places.Setup"):
+        configure_windows_locked(enable)
+
+
+def configure_windows_locked(enable):
     import winreg
 
     install = update.install
@@ -628,32 +686,33 @@ def configure_windows(enable):
         return
     if not python.is_file():
         raise ValueError("pythonw.exe not found next to Python. Use --places-session instead.")
+    if previous is not None and windows_ready(command):
+        print("Already registered. Windows launcher is listening. Check the connection in Studio.")
+        return
     try:
         with windows_listener():
             pass
     except OSError as exc:
-        if previous is not None and getattr(exc,"winerror",None) in (10013,10048):
-            print("Already registered. Port in use; verify the connection in DevFlow.")
-            return
+        if getattr(exc,"winerror",None) in (10013,10048):
+            raise ValueError("Cannot verify the listener on localhost:48764. Check for a port conflict or an older launcher.") from exc
         raise
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,install.WINDOWS_RUN,0,winreg.KEY_SET_VALUE) as key:
         if install.windows_launcher()!=previous:
             raise ValueError("Windows startup entry changed during setup.")
         if previous is None:
             winreg.SetValueEx(key,install.WINDOWS_LAUNCHER,0,winreg.REG_SZ,command)
+        process = None
         try:
             process = subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL)
-            try:
-                process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                print("DevFlow startup enabled for this Windows account. Check the connection in Studio.")
-                return
-            raise ValueError("Windows launcher exited during startup. Check localhost:48764.")
+            wait_for_launcher(process, command)
         except (OSError,ValueError):
             if previous is None and windows_enabled():
                 winreg.DeleteValue(key,install.WINDOWS_LAUNCHER)
+            if process is not None and process.poll() is None:
+                process.terminate()
             raise
+        print("DevFlow startup enabled for this Windows account. Check the connection in Studio.")
 
 
 def verify_installed_helper(state):
@@ -745,7 +804,8 @@ def main():
     if sys.argv[1:] == ["--windows-launcher"] and sys.platform=="win32":
         verify_installed_helper(state)
         if windows_enabled():
-            with windows_listener() as listener:
+            # Advertise readiness only after listen() and withdraw it before closing.
+            with windows_listener() as listener, windows_marker(windows_ready_name(windows_command()[1])):
                 watch_requests(listener,windows_enabled,windows_worker)
         return
     if sys.argv[1:] == ["--activated"] and sys.platform=="darwin":

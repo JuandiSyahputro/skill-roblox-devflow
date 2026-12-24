@@ -14,6 +14,7 @@ These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox D
 
 ## 2.18.1 — Companion first launch (unreleased)
 
+- Windows on-demand setup now waits for the launcher to start listening before reporting success. Running setup again reuses the ready launcher. A busy port alone no longer counts as a successful start.
 - [Issue #11](https://github.com/JuandiSyahputro/skill-roblox-devflow/issues/11): close setup before connecting or after a failed attempt. Losing a connection no longer reopens a hidden panel. Managed features still require activation.
 - Use `python` on Windows when `py -3` cannot find Python 3.9+. Paired installation and verification reports include the actual interpreter and helper path for manual startup.
 - English and Indonesian setup screens explain the separate helper, manual session and optional launcher.

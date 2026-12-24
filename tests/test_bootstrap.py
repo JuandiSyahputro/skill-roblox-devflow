@@ -463,21 +463,42 @@ for line in sys.stdin:
         executable.with_name("pythonw.exe").touch()
         label=install.WINDOWS_LAUNCHER
         with patch.dict(sys.modules,winreg=registry),patch.object(sys,"executable",str(executable)), \
+                patch.object(clipboard,"windows_marker"),patch.object(clipboard,"windows_ready") as ready, \
                 patch.object(clipboard,"windows_listener"),patch.object(clipboard.subprocess,"Popen") as start:
             start.side_effect=OSError("launch failed")
             with self.assertRaises(OSError):
                 clipboard.configure_windows(True)
             self.assertFalse(values)
             start.side_effect=None
-            start.return_value.wait.side_effect=subprocess.TimeoutExpired("launcher",1)
-            clipboard.configure_windows(True)
+            start.return_value.poll.return_value=1
+            with self.assertRaisesRegex(ValueError,"exited during startup"):
+                clipboard.configure_windows(True)
+            self.assertFalse(values)
+            start.return_value.poll.return_value=None
+            ready.return_value=False
+            with patch.object(time,"monotonic",side_effect=[0,6]):
+                with self.assertRaisesRegex(ValueError,"timed out"):
+                    clipboard.configure_windows(True)
+            start.return_value.terminate.assert_called_once()
+            self.assertFalse(values)
+            # The first process is alive but slow to bind. A second enable must reuse it.
+            ready.side_effect=[False,False,True,True]
+            with patch.object(time,"sleep") as pause:
+                clipboard.configure_windows(True)
+                self.assertEqual(pause.call_count,2)
+                clipboard.configure_windows(True)
+            self.assertEqual(start.call_count,4)
             self.assertIn("pythonw.exe\"",values[label])
             self.assertTrue(values[label].endswith('clipboard.py" --windows-launcher'))
             self.assertTrue(clipboard.windows_enabled())
-            with patch.object(clipboard,"windows_listener",side_effect=OSError("port busy")):
-                with self.assertRaises(OSError):
+            ready.side_effect=None
+            busy=OSError("port busy")
+            busy.winerror=10048
+            with patch.object(clipboard,"windows_listener",side_effect=busy):
+                with self.assertRaisesRegex(ValueError,"Cannot verify"):
                     clipboard.configure_windows(True)
-            self.assertEqual(start.call_count,2)
+            self.assertEqual(start.call_count,4)
+            self.assertTrue(clipboard.windows_enabled())
             clipboard.configure_windows(False)
             self.assertFalse(values)
             values[label]="unrelated"
@@ -485,6 +506,33 @@ for line in sys.stdin:
                 with self.assertRaisesRegex(ValueError,"differs"):
                     clipboard.configure_windows(enable)
             self.assertEqual(values[label],"unrelated")
+
+    @unittest.skipUnless(sys.platform=="win32","requires native Windows launcher markers")
+    def test_windows_launcher_ready_after_delayed_bind(self):
+        # No real Startup entry or production port. Exercise cross-process handle lifetime.
+        command=str(self.home/"Synthetic Launcher")
+        name=clipboard.windows_ready_name(command)
+        self.assertFalse(clipboard.windows_ready(command))
+        code = """
+from automation import clipboard
+import sys, time
+clipboard.ON_DEMAND = ('127.0.0.1', 0)
+time.sleep(1.2)
+with clipboard.windows_listener(), clipboard.windows_marker(sys.argv[1]):
+    sys.stdin.read()
+"""
+        with subprocess.Popen([sys.executable,"-B","-c",code,name], stdin=subprocess.PIPE) as child:
+            try:
+                clipboard.wait_for_launcher(child,command,timeout=10)
+                self.assertTrue(clipboard.windows_ready(command))
+                self.assertFalse(clipboard.windows_ready(command+" other"))
+                with self.assertRaisesRegex(ValueError,"already in progress"):
+                    with clipboard.windows_marker(name):
+                        self.fail("Duplicate marker acquired")
+            finally:
+                child.communicate(timeout=5)
+        self.assertEqual(child.returncode,0)
+        self.assertFalse(clipboard.windows_ready(command))
 
     @unittest.skipUnless(sys.platform=="win32","requires Windows exclusive socket binding")
     def test_windows_exclusive_listener(self):

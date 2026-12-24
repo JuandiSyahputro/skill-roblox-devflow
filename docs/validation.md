@@ -35,7 +35,7 @@ Use a disposable Studio place, record Windows and Studio versions, and repeat th
 
 ### Windows on-demand launcher
 
-Use a disposable Windows account, the managed installation and a disposable place. Record Windows, Python and Studio versions. Before opting in, confirm there is no **Skill Roblox DevFlow** Startup app. Run the [one-time setup](../INSTALL.md#on-demand-startup) twice. Confirm one current-user entry, one listener on `127.0.0.1:48764`, no terminal window and no request to elevate. Sign out and back in, then check the listener again.
+Use a disposable Windows account, the managed installation and a disposable place. Record Windows, Python and Studio versions. Before opting in, confirm there is no **Skill Roblox DevFlow** Startup app. Run the [one-time setup](../INSTALL.md#on-demand-startup) twice back-to-back, with no delay. Record both exit codes (expected `0`) and verify the same listening PID after each command. Confirm one current-user entry, one listener on `127.0.0.1:48764`, no terminal window and no request to elevate. Sign out and back in, then check the listener again.
 
 1. Use **Enable companion** on two unpublished places. Confirm one worker serves both. Close one window and verify the other stays connected after a minute. Close both; the worker should exit within about a minute while the listener remains.
 2. In a cloud test project, choose **Companion settings → Enable companion** and check that verifying the connection leaves the clipboard alone. Use **Copy**, paste in a blank editor, and compare the prompt. Check manual Ctrl+C too.
