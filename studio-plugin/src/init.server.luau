@@ -597,11 +597,6 @@ end
 
 local pendingCreation, localSetupUser, refresh
 local function close()
-    if activationRequired() then
-        if companionLease then return refresh(true) end
-        updateStatus()
-        return
-    end
     pendingCreation,localSetupUser = nil,nil
     widget.Enabled = false
 end
@@ -649,8 +644,15 @@ local function connectionStrip()
 end
 
 local function activationHint()
-    return tr("Enable the companion before you can close this panel.",
-        "Aktifkan pendamping terlebih dahulu agar Anda dapat menutup panel ini.")
+    return tr("The companion runs outside Studio. Start it manually or set up the optional launcher, then enable it here.",
+        "Pendamping berjalan di luar Studio. Jalankan secara manual atau siapkan peluncur opsional, lalu aktifkan di sini.")
+end
+
+local function helperCommands(options)
+    note("macOS\npython3 automation/clipboard.py"..options.."\nWindows\npy -3 automation\\clipboard.py"..options)
+    row(tr("If py -3 fails, use Python 3.9+ instead:",
+        "Jika py -3 gagal, gunakan Python 3.9+ sebagai gantinya:"))
+    note("python automation\\clipboard.py"..options)
 end
 
 local function page(heading, back, group, step, onboarding)
@@ -726,7 +728,7 @@ local function key()
 end
 
 -- Tool releases are independent of this place's version and release history.
-local toolVersion = "2.18.0"
+local toolVersion = "2.18.1"
 local latest, updateButton, installedVersion, waitingForCheck
 local checking, installing = false, false
 local function newer(version)
@@ -859,7 +861,7 @@ local function updates(back,failed,startup)
             screen(tr("Download not verified","Unduhan belum terverifikasi"),home)
             row(tr("Check Downloads first. For one-click downloads, run the update companion from the installed skill folder.",
                 "Periksa folder Downloads dahulu. Untuk unduhan sekali klik, jalankan companion pembaruan dari folder skill terpasang."))
-            note("Mac    python3 automation/clipboard.py\nWindows    py -3 automation\\clipboard.py")
+            helperCommands("")
         else
             screen(tr("Download from GitHub","Unduh dari GitHub"),home)
             if manualPlaces then
@@ -1720,6 +1722,12 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         companionSetup(nextPage,cloudCurrent)
     end
     local back = tr("Back","Kembali")
+    local function manualSetup()
+        row(tr("From the installed skill folder, run one command below. Keep the terminal open and connect within three minutes.",
+            "Dari folder skill terpasang, jalankan salah satu perintah berikut. Biarkan terminal terbuka dan hubungkan dalam tiga menit."))
+        note("~/.agents/skills/skill-roblox-devflow  ·  Claude Code: ~/.claude/skills/skill-roblox-devflow")
+        helperCommands(" --places-session")
+    end
     local function files()
         section(tr("On this computer","Di komputer ini"))
         note(tr("The helper runs on this computer, outside Studio. Manual: localhost:48763. On demand: localhost:48764.",
@@ -1729,6 +1737,8 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         row(tr("Windows: the optional launcher starts at sign-in. The companion starts only when requested. Run these commands from the installed skill folder to enable or remove the launcher:",
             "Windows: peluncur opsional aktif saat masuk. Pendamping hanya berjalan saat diminta. Jalankan perintah ini dari folder skill terpasang untuk mengaktifkan atau menghapus peluncur:"))
         note("py -3 automation\\clipboard.py --enable-on-demand\npy -3 automation\\clipboard.py --disable-on-demand")
+        row(tr("If py -3 fails, replace it with python (3.9+).",
+            "Jika py -3 gagal, ganti dengan python (3.9+)."))
         row(tr("Helper · relative to your home folder (Claude Code uses .claude instead of .agents)",
             "Pendamping · dari folder pengguna (Claude Code memakai .claude sebagai pengganti .agents)"))
         note(".agents/skills/skill-roblox-devflow/automation/clipboard.py")
@@ -1747,8 +1757,7 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
                 if not RunService:IsEdit() or Studio:GetUserId()~=user then
                     companionLease=nil
                     updateStatus()
-                    if RunService:IsEdit() then
-                        widget.Enabled=true
+                    if widget.Enabled and RunService:IsEdit() then
                         home()
                     end
                     return
@@ -1762,8 +1771,7 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
                     local current=sessionMatches(user)
                     companionLease=nil
                     updateStatus()
-                    if current and RunService:IsEdit() then
-                        widget.Enabled=true
+                    if current and widget.Enabled and RunService:IsEdit() then
                         home()
                     end
                 end
@@ -1823,11 +1831,12 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
         elseif user<=0 then
             status.Text=tr("Sign in to Studio first.","Masuk ke Studio dahulu.")
         else
-            status.Text=tr("Connection failed. Check the Windows or macOS launcher and allow localhost:48764. For manual startup use the installed skill folder and allow localhost:48763.",
-                "Koneksi gagal. Periksa peluncur Windows atau macOS dan izinkan localhost:48764. Untuk mode manual gunakan folder skill terpasang dan izinkan localhost:48763.")
+            status.Text=tr("Connection failed. Check that the paired helper is running and allow localhost:48763 (manual) or localhost:48764 (launcher) if Studio asks.",
+                "Koneksi gagal. Pastikan pendamping terpasang berjalan dan izinkan localhost:48763 (manual) atau localhost:48764 (peluncur) jika diminta Studio.")
             row(tr("Retry connection","Coba lagi"),enable,true)
-            note("macOS\npython3 automation/clipboard.py --places-session\nWindows\npy -3 automation\\clipboard.py --places-session")
+            row(tr("Close for now","Tutup sementara"),close)
             row(tr("Stop other DevFlow modes first. Use Ctrl+C to stop manually.","Hentikan mode DevFlow lain dahulu. Gunakan Ctrl+C untuk berhenti manual."))
+            manualSetup()
         end
         row(back,home)
         files()
@@ -1874,6 +1883,7 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
     utilityRow(tr("How it works & file locations","Cara kerja dan lokasi berkas"),function()
         page(tr("Companion details","Detail pendamping"),home,"DEVFLOW")
         row(back,home)
+        if activationRequired() then manualSetup() end
         files()
         if cloudCurrent then
             row(tr("Checking the connection does not copy anything. Manual copy leaves updates and Team Create available.",
@@ -1886,7 +1896,9 @@ companionSetup = function(nextPage,cloudCurrent,verifiedPort)
     languageEntry(home,valid)
     if cloudCurrent then
         row(back,nextPage)
-    elseif not activationRequired() then
+    elseif activationRequired() then
+        row(tr("Close for now","Tutup sementara"),close)
+    else
         dismissButton(tr("Cancel","Batal"))
     end
 end
@@ -1910,7 +1922,7 @@ local function existingExperience(previous)
         else
             row(tr("Keep one other Studio window on the Start Page. Run the place picker from the installed skill folder:",
                 "Biarkan satu jendela Studio lain di Start Page. Jalankan pemilih place dari folder skill terpasang:"))
-            note("Mac    python3 automation/clipboard.py --places\nWindows    py -3 automation\\clipboard.py --places")
+            helperCommands(" --places")
         end
         row(tr("Or save your local work and open the experience from Studio Home.",
             "Atau simpan pekerjaan lokal dan buka experience dari Studio Home."))
@@ -2302,30 +2314,14 @@ end
 local click = toggle.Click:Connect(function()
     if widget.Enabled then close() else refresh(true) end
 end)
--- Studio owns the title-bar X. Also handle a dock tab being hidden without
--- calling BindToClose, preserving the current activation or retry page.
-local visibilityChanged=widget:GetPropertyChangedSignal("Enabled"):Connect(function()
-    if not unloaded and not widget.Enabled and activationRequired() then
-        widget.Enabled=true
-        if companionLease then refresh(true) else updateStatus() end
-    end
-end)
-widget:BindToClose(function()
-    if not activationRequired() then return close() end
-    task.defer(function()
-        if not unloaded and not widget.Enabled and activationRequired() then
-            widget.Enabled=true
-            if companionLease then refresh(true) else updateStatus() end
-        end
-    end)
-end)
+-- Dismissing the panel never grants a lease. show() checks it again on reopen.
+widget:BindToClose(close)
 local universeChanged = game:GetPropertyChangedSignal("GameId"):Connect(schedule)
 local placeChanged = game:GetPropertyChangedSignal("PlaceId"):Connect(schedule)
 plugin.Unloading:Once(function()
     unloaded = true
     themeChanged:Disconnect()
     footerResized:Disconnect()
-    visibilityChanged:Disconnect()
     widget:BindToClose()
     companionLease=nil
     click:Disconnect()

@@ -6,13 +6,15 @@ Read both workflows when someone asks to download, install or update Skill Roblo
 
 ## Prompt 1 — Download, install or update
 
+On Windows, verify `py -3 --version` before using the examples below. If unavailable or unsuitable, check `python --version` and use `python` for all steps if it provides Python 3.9+. Do not retry an installation just to switch interpreters.
+
 > Help me get the latest stable Skill Roblox DevFlow release from https://github.com/JuandiSyahputro/skill-roblox-devflow. Detect my OS, AI agent and existing installation. Follow the requested scope above. Report the version, verification results and any manual steps. Respond in Bahasa Indonesia.
 
 1. Use the official [stable release](https://github.com/JuandiSyahputro/skill-roblox-devflow/releases/latest), not the development branch. Verify the versioned release ZIP against the GitHub asset SHA-256 before extracting or running anything. Stop on a missing or mismatched digest, conflicting download or unexpected version. Never overwrite a different file. For download only, stop here.
 2. Read the verified package's `INSTALL.md` and review the installer. If the request concerns a newer version, read its copy of this guide too, if present. Check Python 3.9+, agent discovery, local command access and the Studio plugin folder. On Windows check Windows PowerShell 5.1, Studio and MCP availability. Report unavailable checks; no game is needed.
 3. Use the actual agent: `codex`, `opencode`, `cursor`, `gemini`, `claude` or `generic`. Check existing managed roots before installing. For another client verify it can load `SKILL.md` and reach Studio MCP. Do not assume folder installation proves integration.
 4. From the reviewed package use `py -3 bootstrap/install.py` on Windows or `python3 bootstrap/install.py` on macOS. Run `doctor`, then preview `install` for a new device or `update` for an existing managed installation with `--agent <agent> --dry-run`. For v1 follow the migration section in `INSTALL.md`. Show affected files and conflicts; ask before applying the reviewed scope. Preserve pairing, local edits, workspaces, custom rules, memory and history. Never edit, commit, save or publish a game during setup.
-5. Run `verify` with the same agent. Report actual version, paths, remaining permissions and restart steps. Only with separate approval, enable the Windows launcher from the installed skill directory using `py -3 automation\clipboard.py --enable-on-demand`. Never enable startup just to download. After restart, check skill discovery, MCP and Companion status where available. Offer Windows validation and wait for consent unless already requested.
+5. Run `verify` with the same agent. Report actual version, paths, remaining permissions and restart steps. File verification does not start the Companion. For a paired plugin, explain the manual `--places-session` command from the verified installed directory using the same interpreter. Offer the optional launcher separately; enable it only with explicit consent. Never enable startup just to download. After restart, guide the user to **Enable companion** or **Retry connection**. Report discovery, MCP and Studio connection separately; mark unchecked results unverified. Offer Windows validation and wait for consent unless already requested.
 
 ## Prompt 2 — Live Windows compatibility report
 

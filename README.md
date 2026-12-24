@@ -77,6 +77,8 @@ python3 bootstrap/install.py verify
 
 **Windows PowerShell**
 
+If `py -3 --version` fails, check `python --version`. With Python 3.9 or newer, replace `py -3` with `python` throughout these instructions.
+
 ```powershell
 py -3 bootstrap/install.py install
 py -3 bootstrap/install.py verify
@@ -104,7 +106,7 @@ List the Roblox Studio places you can see in Edit mode. Don't change anything.
 
 The **Light / Dark** switch is in the footer on every screen. DevFlow starts with the system appearance detected at installation, then follows macOS or Windows while connected. Before reconnecting it uses the last known appearance. If no system preference is available, it uses Studio’s theme. Choosing either mode saves that choice across places on this device.
 
-Each time you open a place, choose **Enable companion** first. The header shows **Inactive** in red, **Checking…** in amber and **Active** in green. The managed panel stays open until the place and clipboard checks pass. If verification fails, follow the launcher instructions and choose **Retry connection**. A lost connection brings the panel back. The unpaired standalone plugin offers **Continue in manual mode** instead of automatic features.
+The managed plugin connects to a separate local helper. Installing and verifying the files does not start it. [Start a manual session](INSTALL.md#first-connection) or configure the optional launcher, then choose **Enable companion** in each place. If verification fails, follow the instructions and choose **Retry connection**. **Close for now** hides the panel without activating anything. Reopen it from Plugins when ready. The unpaired standalone plugin offers **Continue in manual mode**.
 
 After connecting, choose the row that matches what you see in Studio:
 

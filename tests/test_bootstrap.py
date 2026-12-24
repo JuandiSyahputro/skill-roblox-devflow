@@ -116,6 +116,17 @@ class Bootstrap(unittest.TestCase):
         backup = self.home / ".skill-roblox-devflow/backups" / files[str(plugin)]
         self.assertEqual(backup.read_bytes(), b"previous")
 
+    def test_companion_instructions_use_installing_interpreter(self):
+        self.assertNotIn("companion", self.run_action("install", dry_run=True))
+        with patch.object(sys, "executable", r"C:\Program Files\Python\python.exe"):
+            for command in ("install", "verify"):
+                info = self.run_action(command)["companion"]
+                self.assertEqual(info["connection"], "not checked")
+                self.assertEqual(info["manualStart"], [
+                    sys.executable, str(self.folder / "automation/clipboard.py"), "--places-session"])
+                self.assertEqual(info["workingDirectory"], str(self.folder))
+        self.assertNotIn("companion", self.run_action("uninstall"))
+
     def test_user_lifecycle(self):
         self.run_action("install", dry_run=True)
         self.assertFalse(self.folder.exists())

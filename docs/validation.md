@@ -9,14 +9,16 @@
 3. Once the workflow is available on the default branch, choose **Actions → Check Skill Roblox DevFlow → Run workflow** on the tested revision. Enter the full SHA, builds and a sanitized evidence reference. Confirm live success only after every check passes. The workflow reruns the matrix and checks the attestation against the commit.
 4. Require a successful **Windows release readiness** job before tagging or publishing. A skipped job is not approval. A different commit needs fresh evidence. This workflow records readiness only; manual publishing is a separate maintainer action.
 
-### Windows 2.18.0 validation
+### Windows 2.18.1 validation
+
+Repeat with `py -3` working and with only `python` working (3.9+). Use the `generic` agent and a path containing spaces. Verify the installer reports the working interpreter, does not register startup, and reports the connection as unchecked. Start `python automation\clipboard.py --places-session` from the installed folder in the second case. Verify manual connection within three minutes, with no `pythonw.exe` requirement.
 
 Run `py -3 -m unittest discover -s tests -v` with `luau.exe` and `luau-compile.exe` on PATH, then `py -3 installer/package.py`. Check that no Windows or Luau tests were skipped. The hosted Windows job also runs `tests/windows_smoke.py` on a disposable runner: it writes a temporary test key under HKCU and replaces the runner clipboard with synthetic prompts. It never changes the user's actual theme or startup entries. A hosted runner does not exercise the Studio desktop.
 
 Use a disposable Studio place, record Windows and Studio versions, and repeat the [Windows checks](#windows-coverage) below. Additional release checks:
 
 1. Upgrade an existing installation without `initialAppearance`. Verify pairing and workspace retention. Use different Windows and app colors. Check Light and Dark, unavailable preference fallback, a manual override across places, and a theme change during form entry. Check both languages, keyboard navigation, narrow docking and 100%, 125% and 150% scaling. Inspect grouped dividers and 52 px minimum tool buttons.
-2. On local and configured places, check red inactive status, blocked dismissal, failed activation, connection loss and recovery. Activation alone must not copy. Paste each English and Indonesian prompt in a disposable editor. Check the message above each Copy button, Ctrl+C, temporary manual mode and reactivation.
+2. On local and configured places, check **Close for now**, the toolbar toggle and title-bar X before activation and after failure. Reopen and verify that managed features still require activation. Disconnect while hidden and wait through a heartbeat: the panel must stay hidden. Reconnect after reopening. Repeat on macOS. Activation alone must not copy. Paste each English and Indonesian prompt in a disposable editor. Check the message above each Copy button, Ctrl+C, temporary manual mode and reactivation.
 3. Check that stable updates appear after activation but before rules. Exercise disabled checks, offline startup, reminder expiry, a different release, downloaded ZIP review, install and restart. Verify the manual places helper offers the browser link instead of trying to install through its occupied port.
 4. Use unversioned, current, missing, custom and newer rules. Check mandatory BETA/PRODUCTION review, cancellation, duplicate migration refusal, backup hashes and rollback. Have a second editor change a target before confirmation and verify refusal after replication. Confirm memory, configuration, game version and history stay intact. Record live results separately; a local recheck is not a Team Create lock.
 

@@ -150,7 +150,7 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
     if command=="uninstall" and (home / "Library/LaunchAgents/com.skill-roblox-devflow.places.plist").exists():
         raise ValueError("Run python3 automation/clipboard.py --disable-on-demand from the installed skill folder before uninstalling.")
     if command=="uninstall" and sys.platform=="win32" and home==Path.home() and windows_launcher() is not None:
-        raise ValueError("Run py -3 automation\\clipboard.py --disable-on-demand from the installed skill folder before uninstalling.")
+        raise ValueError("Run py -3 automation\\clipboard.py --disable-on-demand from the installed skill folder before uninstalling. If py -3 fails, use python (3.9+).")
     receipt = state_dir / "installation.json"
     previous = device.read(receipt)
     legacy = home / ".roblox-devflow/installation.json"
@@ -275,11 +275,22 @@ def manage(home, command, agent, plugins=None, skip_plugin=False, dry_run=False,
         plan.extend(changes)
     elif not dry_run and command != "verify":
         apply(changes, state_dir)
-    return {"action": command, "dryRun": dry_run, "version": state.get("version") if new is None else version,
+    result = {"action": command, "dryRun": dry_run, "version": state.get("version") if new is None else version,
             "filesChangedOrPlanned": len(changes), "agent": agent,
             "skillFolders": [str(home / n / "skills/skill-roblox-devflow") for n in sorted(roots)],
             "plugin": str(plugins / MODEL) if plugins else None, "notices": notices,
             "manualChecks": device.diagnose()["manualChecks"]}
+    if plugins and command != "uninstall" and not dry_run and plan is None:
+        # Use the interpreter that actually ran setup, even without the Windows py launcher.
+        root = AGENTS[agent] if AGENTS[agent] in roots else sorted(roots)[0]
+        folder = home / root / "skills/skill-roblox-devflow"
+        result["companion"] = {
+            "connection": "not checked",
+            "workingDirectory": str(folder),
+            "manualStart": [sys.executable, str(folder / "automation/clipboard.py"), "--places-session"],
+            "nextStep": "If no launcher is configured, start the helper separately. In Studio choose Enable companion or Retry connection within three minutes.",
+        }
+    return result
 
 
 def main():

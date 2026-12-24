@@ -15,6 +15,10 @@
 
 Install Skill Roblox DevFlow once on each computer. You can do this before choosing a game. You'll need [Python 3.9 or newer](https://www.python.org/downloads/) and permission to write files on your computer.
 
+**Windows:** Try `py -3 --version`. If it fails (including “No installed Python found!”), check `python --version`. If it reports Python 3.9 or newer, substitute `python` for `py -3` in every command below. Use the same interpreter for setup and the Companion.
+
+After verification, follow [First connection](#first-connection) to start the helper without enabling background startup.
+
 ## Install with your agent
 
 **For agents:** First read [update-and-validate.md](skills/skill-roblox-devflow/references/update-and-validate.md) for download, installation, update and Windows validation requests. For “latest”, use the verified stable release ZIP rather than a branch archive. Stop after verification for download-only requests.
@@ -131,6 +135,15 @@ The installer builds `SkillRobloxDevFlow.rbxmx` directly from the included sourc
 If the folder is missing, the skill can still be installed. Open Studio's **Plugins Folder**, then rerun the install command with `--plugins "ABSOLUTE_PATH"` using that folder's full path. Run `verify` again.
 
 Use `--skip-plugin` for a skill-only first installation. If an earlier `.rbxm` exists, review it and move it out of Plugins before installing `.rbxmx`. Keep only one copy active.
+
+## First connection
+
+`verify` checks files, not the running connection. For a paired installation, the `companion` result lists the installed working directory and manual startup arguments using the Python interpreter that ran setup. If you already use the launcher, skip manual startup.
+
+1. Open a terminal in that installed skill directory, not the downloaded release or game workspace.
+2. Run **one** command: macOS `python3 automation/clipboard.py --places-session`; Windows `py -3 automation\clipboard.py --places-session` or `python automation\clipboard.py --places-session` with Python 3.9+.
+3. Leave the terminal open. Within three minutes choose **Enable companion** or **Retry connection** in Studio. Allow `localhost:48763` if prompted. For the optional launcher use `localhost:48764`.
+4. Confirm **Companion: Active**. If unavailable, check the terminal for errors and stop other manual DevFlow modes sharing port 48763. Use **Close for now** or the title-bar X to dismiss setup and reopen it from Plugins later.
 
 ## On-demand startup
 

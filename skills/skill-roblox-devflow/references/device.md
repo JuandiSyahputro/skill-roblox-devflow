@@ -18,7 +18,9 @@ From the installed user-level skill or a reviewed v2.5.0+ package, run `python3 
 
 ## Local companion setup
 
-Choose **Enable companion** first each time you open a local or cloud place. The managed wizard requires the paired place and clipboard checks even if the workspace reminder was dismissed. The panel stays open while inactive (red) or checking (amber). Once active (green), it can close normally. The standalone plugin supports manual mode only.
+File verification does not start the helper. Start a manual session or use the optional launcher, then choose **Enable companion** in each place. **Close for now** hides setup without bypassing the paired place and clipboard checks. Reopen from Plugins to connect. The standalone plugin supports manual mode only.
+
+If `py -3 --version` fails on Windows, check `python --version`. With Python 3.9+, substitute `python` for `py -3` throughout this guide, including `python automation\clipboard.py --places-session`.
 
 With explicit developer consent, run `python3 automation/clipboard.py --enable-on-demand` on macOS or `py -3 automation\clipboard.py --enable-on-demand` on Windows from the verified installed skill folder. This registers a per-user LaunchAgent on macOS or a Windows Startup app named **Skill Roblox DevFlow**. The Windows launcher starts immediately and at sign-in, keeping localhost:48764 available between worker sessions. Remove either registration with `--disable-on-demand` from the same installation before uninstalling. For manual startup use `python3 automation/clipboard.py --places-session` (`py -3 automation\clipboard.py --places-session` on Windows) and retry within three minutes on localhost:48763. Never expose the pairing key. The session expires about one minute after the last connected place stops renewing. Manual `--places` needs Ctrl+C.
 

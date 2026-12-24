@@ -12,6 +12,12 @@
 
 These versions track the **Skill Roblox DevFlow tools**. Updating Skill Roblox DevFlow doesn't change your game's version or publish your place.
 
+## 2.18.1 — Companion first launch (unreleased)
+
+- [Issue #11](https://github.com/JuandiSyahputro/skill-roblox-devflow/issues/11): close setup before connecting or after a failed attempt. Losing a connection no longer reopens a hidden panel. Managed features still require activation.
+- Use `python` on Windows when `py -3` cannot find Python 3.9+. Paired installation and verification reports include the actual interpreter and helper path for manual startup.
+- English and Indonesian setup screens explain the separate helper, manual session and optional launcher.
+
 ## 2.18.0 — Companion first and shared rules
 
 **Windows validation exception for v2.18.0 only:** Automated Windows checks are required before publication. Live Roblox Studio validation on Windows is pending and will follow release. Report issues with the Windows and Studio builds and reproduction steps.

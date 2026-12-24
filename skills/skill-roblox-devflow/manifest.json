@@ -1,6 +1,6 @@
 {
   "name": "skill-roblox-devflow",
-  "version": "2.18.0",
+  "version": "2.18.1",
   "schema": 1,
   "sha256": {
     "automation/clipboard.py": "ca8b73843b8fba307574b3c45060a5060f354b1026c9573f08836cd8a24a9765",

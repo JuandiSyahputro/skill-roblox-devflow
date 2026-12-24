@@ -225,7 +225,7 @@ local function boot()
 end
 boot()
 flush()
-assert(widget.Enabled and #buttons()==(if managed then 3 else 5) and checks==0 and connections==0)
+assert(widget.Enabled and #buttons()==(if managed then 4 else 5) and checks==0 and connections==0)
 local localButton = buttons()[2]
 local modeCount=0
 for _,child in named("Appearance"):GetChildren() do
@@ -521,7 +521,7 @@ end
 local function enterPlace()
     local writes,dialogs=#clipboardWrites,dialogRequests
     assert(widget.Enabled and visible("DevFlow companion") and not visible("Project overview"))
-    assert(visible("Enable the companion before you can close this panel.")==managed)
+    assert(visible("Close for now")==managed)
     assert(not visible("Continue without companion") and not visible("Where do you want to work?"))
     if managed then
         assert(not visible("Continue in manual mode"))
@@ -534,23 +534,30 @@ end
 if managed then
     assert(visible("Companion: Inactive") and companionStatus().TextColor3=="DE9994" and not visible("Cancel"))
     widget.Enabled=false
-    visibilityChanged.fire()
-    assert(widget.Enabled and not visible("Close"))
-    nativeClose()
+    if visibilityChanged.fire then visibilityChanged.fire() end
+    assert(not widget.Enabled)
     click.fire()
-    assert(widget.Enabled and visible("Enable companion"))
+    choose("Close for now")
+    assert(not widget.Enabled)
+    click.fire()
+    nativeClose()
+    assert(not widget.Enabled)
+    click.fire()
+    assert(widget.Enabled and visible("Enable companion") and not visible("Project overview"))
     copyOffline=true
     choose("Enable companion")
     assert(visible("Retry connection") and not visible("Project overview"))
+    assert(visible("python automation\\clipboard.py --places-session"))
     nativeClose()
-    assert(widget.Enabled and visible("Retry connection") and visible("Companion: Inactive"))
-    choose("Back")
+    assert(not widget.Enabled)
+    click.fire()
+    assert(visible("Companion: Inactive") and not visible("Project overview"))
     copyOffline=false
 end
 enterPlace()
 if managed then
     assert(visible("Companion: Active") and companionStatus().TextColor3=="8EC9B1")
-    assert(not visible("Enable the companion before you can close this panel."))
+    assert(not visible("Close for now"))
     nativeClose()
     assert(not widget.Enabled)
     click.fire()
@@ -561,9 +568,9 @@ if managed then
     nativeClose()
     placesOffline=true
     heartbeat()
+    assert(not widget.Enabled)
+    click.fire()
     assert(widget.Enabled and visible("Companion: Inactive") and visible("Enable companion"))
-    nativeClose()
-    assert(widget.Enabled)
     placesOffline=false
     enterPlace()
     assert(visible("Companion: Active"))
@@ -642,8 +649,7 @@ do
         choose("Enable companion")
         assert(visible("Retry connection") and #clipboardWrites==writes)
         assert(visible("Companion: Inactive"))
-        nativeClose()
-        assert(widget.Enabled and visible("Retry connection"))
+        assert(widget.Enabled and visible("Retry connection") and visible("Close for now"))
         copyOffline=false
         choose("Retry connection")
         assert(connections==placeChecks+2)
@@ -838,7 +844,7 @@ boot()
 flush()
 assert(widget.Enabled and visible("Pendamping DevFlow") and not visible("Ringkasan proyek"))
 assert(named("Appearance_dark").BackgroundTransparency==0 and named("Page").BackgroundColor3==darkCanvas)
-assert(visible("Aktifkan pendamping terlebih dahulu agar Anda dapat menutup panel ini.")==managed)
+assert(visible("Tutup sementara")==managed)
 choose(if managed then "Aktifkan pendamping" else "Lanjut dalam mode manual")
 assert(visible("Ringkasan proyek") and not visible("Selesai di perangkat ini"))
 choose("English")
